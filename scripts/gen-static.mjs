@@ -33,10 +33,10 @@ for (const concept of withUrl) {
 const lines = [
   "# AAA Tech",
   "",
-  "> 37 game development and 3D rendering techniques. Each one is a live Three.js scene inside a 16:10 card, with a one-line definition and a copyable AI prompt.",
+  `> ${withUrl.length} game development and 3D rendering techniques. Each one is a live Three.js scene inside a 16:10 card, with a one-line definition and a copyable AI prompt.`,
   "",
   `- Site: ${SITE}`,
-  `- All 37 entries as JSON: ${SITE}/data.json`,
+  `- All ${withUrl.length} entries as JSON: ${SITE}/data.json`,
   `- Every card in static HTML: ${SITE}/ (each concept is an \`<article data-card-id="...">\`)`,
   "",
   "## URL parameters",
