@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.ssr/
+qa/
+preview.log
+.DS_Store
+*.local
