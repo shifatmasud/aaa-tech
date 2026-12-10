@@ -111,7 +111,7 @@ function raycasting(): Demo {
 /* 02 Normals                                                          */
 /* ------------------------------------------------------------------ */
 function normals(): Demo {
-  const { scene, camera } = studio({ pos: [0, 2.5, 7.8], look: [0, 1.5, 0], fov: 30 });
+  const { scene, camera } = studio({ pos: [0, 2.4, 8.0], look: [0, 1.3, 0], fov: 30 });
   ground(scene);
   grid(scene, { size: 14, divisions: 14, opacity: 0.35 });
 
@@ -151,7 +151,7 @@ function normals(): Demo {
     rock.rotation.y = t * 0.28;
     rock.rotation.x = 0.06 * Math.sin(t * 0.4);
     const angle = t * 0.62;
-    bulb.position.set(Math.cos(angle) * 2.35, 1.85 + Math.sin(t * 0.45) * 1.0, Math.sin(angle) * 2.35);
+    bulb.position.set(Math.cos(angle) * 2.0, 1.6 + Math.sin(t * 0.45) * 0.85, Math.sin(angle) * 2.0);
     point.position.copy(bulb.position);
     bulb.scale.setScalar(1 + 0.1 * Math.sin(t * 3));
   };
@@ -178,7 +178,7 @@ function levelOfDetail(): Demo {
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.06, 32), mat(C.surface, { basic: true }));
     plinth.position.set(mesh.position.x, 0.02, 0);
     scene.add(plinth);
-    return { mesh, wire, detail };
+    return { mesh, wire, detail, plinth };
   });
 
   const rail = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.015, 0.035), mat(C.light, { basic: true }));
@@ -194,6 +194,7 @@ function levelOfDetail(): Demo {
       wireMaterial.opacity = isActive ? 0.95 : 0.32;
       const bodyMaterial = tier.mesh.material as THREE.MeshLambertMaterial;
       bodyMaterial.color.setHex(isActive ? C.white : C.surface);
+      (tier.plinth.material as THREE.MeshBasicMaterial).color.setHex(isActive ? C.accent : C.surface);
       tier.mesh.position.y = 0.92 + (isActive ? 0.06 + Math.sin(t * 3) * 0.02 : 0);
       tier.mesh.rotation.y = 0.4 + t * (isActive ? 0.35 : 0.12);
     });
