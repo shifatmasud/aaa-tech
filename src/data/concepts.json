@@ -1,0 +1,339 @@
+[
+  {
+    "id": "raycasting",
+    "title": "Raycasting",
+    "subtitle": "ask a line what it hits",
+    "category": "3D & rendering",
+    "definition": "Cast an invisible arrow from a point and read what it hits: the contact point, the distance and the surface normal.",
+    "prompt": "Use a raycast for hit detection: cast from the muzzle along the aim direction with a max distance of 100 units and a layer mask that skips the shooter, take the closest hit, and use its point and surface normal to place the impact effect."
+  },
+  {
+    "id": "normals",
+    "title": "Normals",
+    "subtitle": "which way a surface faces",
+    "category": "3D & rendering",
+    "definition": "A normal is the arrow pointing straight out of a surface; compare it with the light to shade faces and reflect motion off walls.",
+    "prompt": "Use the surface normal from each collision or raycast hit: reflect the velocity around it for bounces, and count a surface as walkable floor only when the normal's up component is above 0.7, which is about 45 degrees."
+  },
+  {
+    "id": "level-of-detail",
+    "title": "Level of detail",
+    "subtitle": "cheap mesh when it is far",
+    "category": "3D & rendering",
+    "definition": "Swap a distant model for cheaper versions of itself, so it costs fewer triangles without looking any different.",
+    "prompt": "Add LOD to the props: build three versions at about 100%, 30% and 10% of the triangles, switch between them at set camera distances, and add a 10% hysteresis band so a mesh standing near a threshold does not flicker between levels."
+  },
+  {
+    "id": "frustum-culling",
+    "title": "Frustum culling",
+    "subtitle": "skip what the camera cannot see",
+    "category": "3D & rendering",
+    "definition": "Skip every object outside the camera's view pyramid so the GPU and the update loop never touch it.",
+    "prompt": "Add frustum culling: each frame, build a frustum from the camera's projection and view matrices, test each object's bounding sphere against it, and skip both the draw and the animation update for objects fully outside."
+  },
+  {
+    "id": "fragment-shader",
+    "title": "Fragment shader",
+    "subtitle": "a tiny program per pixel",
+    "category": "3D & rendering",
+    "definition": "A small program the GPU runs once for every pixel a surface covers, each run with its own UV and time.",
+    "prompt": "Write this effect as a GLSL fragment shader: compute each pixel's colour from its UV and a uTime uniform, and expose speed, scale and colours as uniforms so they can be tuned without touching the shader code."
+  },
+  {
+    "id": "vertex-shader",
+    "title": "Vertex shader",
+    "subtitle": "move the mesh on the GPU",
+    "category": "3D & rendering",
+    "definition": "A small program the GPU runs once for every vertex, moving it before the surface is ever rasterized.",
+    "prompt": "Move the mesh in a vertex shader: displace each vertex along its normal with layered sine waves of position and uTime, pass the displaced height to the fragment shader for colour, and expose amplitude, frequency and speed as uniforms."
+  },
+  {
+    "id": "billboarding",
+    "title": "Billboarding",
+    "subtitle": "always turn to face the camera",
+    "category": "3D & rendering",
+    "definition": "A flat quad turned every frame to face the camera, so health bars and name tags read the same from any angle.",
+    "prompt": "Make the health bars and name tags billboards: each frame, set each quad's world rotation to the camera's rotation so it faces the screen, and for trees and other upright sprites rotate only around the Y axis so they stay vertical."
+  },
+  {
+    "id": "quaternions",
+    "title": "Quaternions",
+    "subtitle": "rotations that take the short way",
+    "category": "3D & rendering",
+    "definition": "Four numbers store a rotation, so slerp can blend along the shortest arc instead of tumbling through the Euler detour.",
+    "prompt": "Store rotations as quaternions, combine them by multiplication, interpolate with slerp and negate one of the two when their dot product is below 0 so it takes the short way, and convert to Euler angles only for display or editor input."
+  },
+  {
+    "id": "z-fighting",
+    "title": "Z-fighting",
+    "subtitle": "two surfaces fighting for pixels",
+    "category": "3D & rendering",
+    "definition": "Two surfaces at the same depth flicker as the depth buffer picks a winner per pixel; lift decals or use polygon offset.",
+    "prompt": "Set the camera near plane as far out as the game allows, about 0.1, and the far plane as close as the view distance allows, never put two visible surfaces in the same plane, and lift decals about 1 cm along the surface normal or draw them with polygon offset, factor -1 and units -4."
+  },
+  {
+    "id": "octahedral-impostor",
+    "title": "Octahedral impostor",
+    "subtitle": "a mesh baked into a direction atlas",
+    "category": "3D & rendering",
+    "definition": "Bake a mesh from every hemisphere direction into one atlas, then draw a billboard that blends the nearest atlas cells as the view moves.",
+    "prompt": "Bake an octahedral impostor: render the mesh from each cell of a hemisphere direction grid into a single 2048 square atlas, then draw each distant prop as a camera-facing quad that maps the view direction through octahedral coordinates and blends the three nearest atlas cells by barycentric weight, with alpha cutoff and a lit bake for PBR sources.",
+    "source": "https://github.com/ektogamat/octahedral-impostor-component"
+  },
+  {
+    "id": "local-world-space",
+    "title": "Local vs. world space",
+    "subtitle": "pivot coordinates, one shared scene",
+    "category": "3D & rendering",
+    "definition": "Transforms object-relative pivot coordinates through the model matrix into the shared global scene.",
+    "prompt": "Keep local and world space explicit: store child transforms relative to their parent, compose translation, rotation and scale into a model matrix, multiply it by the parent's world matrix, and convert between local and world with that matrix and its inverse."
+  },
+  {
+    "id": "view-clip-ndc-space",
+    "title": "View, clip & NDC space",
+    "subtitle": "from camera space to a unit cube",
+    "category": "3D & rendering",
+    "definition": "Projects camera-space geometry through the projection matrix and perspective division into the normalized [-1, 1] cube.",
+    "prompt": "Transform vertices through the full pipeline: world to view with the camera's inverse transform, view to clip with the projection matrix, then divide by w to reach NDC, and map NDC to viewport pixels and depth range in the vertex shader."
+  },
+  {
+    "id": "screen-viewport-space",
+    "title": "Screen & viewport space",
+    "subtitle": "normalized coordinates to pixels",
+    "category": "3D & rendering",
+    "definition": "Maps normalized device coordinates onto a 2D pixel grid and a depth buffer value for every fragment.",
+    "prompt": "Convert NDC to screen space correctly: compute pixel position as (ndc * 0.5 + 0.5) * viewportSize with y flipped for the framebuffer, keep depth in [0, 1] using the platform's depth range, and account for device pixel ratio and scissor offsets when picking."
+  },
+  {
+    "id": "tangent-space-tbn",
+    "title": "Tangent space (TBN)",
+    "subtitle": "a frame that follows the surface",
+    "category": "3D & rendering",
+    "definition": "Defines a surface-local tangent, bitangent and normal frame that orients a normal map on any mesh.",
+    "prompt": "Build a tangent space frame per vertex: derive the tangent from UV derivatives, orthogonalize it against the normal, compute the bitangent as normal cross tangent with the handedness sign, and transform sampled normal-map vectors from tangent space to world space with the TBN matrix."
+  },
+  {
+    "id": "delta-time",
+    "title": "Delta time",
+    "subtitle": "move per second, not per frame",
+    "category": "Game feel",
+    "definition": "Multiply every speed by the length of the last frame so the game moves at the same pace on any frame rate.",
+    "prompt": "Make all movement frame-rate independent with delta time: multiply every speed by dt in seconds, add dt to every timer, smooth with 1 - exp(-k * dt) instead of a fixed lerp factor, and clamp dt to about 0.05 s so one long frame cannot teleport anything."
+  },
+  {
+    "id": "coyote-time",
+    "title": "Coyote time",
+    "subtitle": "a late jump that still counts",
+    "category": "Game feel",
+    "definition": "Allow a jump for about 0.12 s after the player runs off a ledge, so a press a few frames late still counts.",
+    "prompt": "Add coyote time to the jump: track the time since the player last stood on the ground, allow a jump while it is under 0.12 s, and use up that window when the jump fires so the window cannot give a second jump."
+  },
+  {
+    "id": "easing",
+    "title": "Easing",
+    "subtitle": "bend linear motion into curves",
+    "category": "Game feel",
+    "definition": "Map linear progress from 0 to 1 onto a curve so a move decelerates into its end, or overshoots and settles.",
+    "prompt": "Replace linear tweens with easing: compute t = elapsed / duration clamped between 0 and 1, set position = lerp(start, end, easeOutCubic(t)), use about 0.3 s for UI moves, and switch to easeOutBack when the motion should overshoot slightly before settling."
+  },
+  {
+    "id": "screen-shake",
+    "title": "Screen shake",
+    "subtitle": "one trauma value drives the shake",
+    "category": "Game feel",
+    "definition": "Drive camera shake from a trauma value that decays over about a second, with smooth noise instead of fresh random numbers.",
+    "prompt": "Drive screen shake from a trauma value between 0 and 1: each hit adds 0.3 to 0.6, trauma decays by about 1 per second, and each frame the camera x, y and roll offsets equal a max offset times trauma squared times smooth Perlin noise, not fresh random numbers."
+  },
+  {
+    "id": "squash-and-stretch",
+    "title": "Squash and stretch",
+    "subtitle": "shape shows speed and impact",
+    "category": "Game feel",
+    "definition": "Stretch an object along its velocity and squash it on landing, inverting the other axis so its size still reads as constant.",
+    "prompt": "Add squash and stretch to the sprite: scale it up to about 1.3 along its velocity when it moves fast, squash it to about 0.7 on landing and ease back to 1 within 0.15 s, give the other axis the inverse scale so its area stays constant, and pivot at the feet so it stays on the ground."
+  },
+  {
+    "id": "camera-deadzone",
+    "title": "Camera deadzone",
+    "subtitle": "let the player move first",
+    "category": "Game feel",
+    "definition": "Keep the camera still while the player is inside a central box, then move it only as far as they push past the edge.",
+    "prompt": "Give the follow camera a deadzone: keep the camera still while the player is inside a centered box about a quarter of the screen wide, and when they cross an edge, move the camera by exactly how far they went past it."
+  },
+  {
+    "id": "input-buffering",
+    "title": "Input buffering",
+    "subtitle": "an early press that still counts",
+    "category": "Game feel",
+    "definition": "Remember a jump press for about 0.1 s and fire it on the first frame the player is able to jump.",
+    "prompt": "Add a jump input buffer: when the player presses jump, set a buffer timer to 0.1 s that counts down every frame, fire the jump on the first frame the player is grounded while that timer is above 0, and reset the timer to 0 when the jump fires so one press gives one jump."
+  },
+  {
+    "id": "acceleration-and-friction",
+    "title": "Acceleration and friction",
+    "subtitle": "speed builds up and bleeds off",
+    "category": "Game feel",
+    "definition": "Move velocity toward the input speed at a set rate per second instead of setting it in a single frame.",
+    "prompt": "Give horizontal movement acceleration and friction: each frame move the velocity toward input times max speed with an acceleration that reaches max speed in 0.1 to 0.2 s, decelerate to a stop in about 0.1 s when no direction is held, use twice that deceleration when the input points against the current velocity, and halve both rates while airborne."
+  },
+  {
+    "id": "hit-stop",
+    "title": "Hit stop",
+    "subtitle": "freeze both fighters on impact",
+    "category": "Game feel",
+    "definition": "Freeze attacker and target for 50 to 100 ms when a hit lands, while particles and UI keep running at full speed.",
+    "prompt": "Add hit stop: when a hit lands, pause the animation and movement of the attacker and the target for 50 to 100 ms scaled by the damage, keep reading and buffering input during the pause, and keep UI and particles running at normal speed."
+  },
+  {
+    "id": "invincibility-frames",
+    "title": "Invincibility frames",
+    "subtitle": "brief safety after each hit",
+    "category": "Game feel",
+    "definition": "After damage, ignore further hits for up to a second, blink at about 10 Hz and knock the character away from the source.",
+    "prompt": "Add invincibility frames: after the player takes damage, ignore all further damage for 0.5 to 1 s, blink the sprite on and off at about 10 Hz during that window, and apply a knockback impulse that pushes the player away from the damage source."
+  },
+  {
+    "id": "object-pooling",
+    "title": "Object pooling",
+    "subtitle": "allocate once, reuse forever",
+    "category": "Physics & gameplay",
+    "definition": "Create bullets and particles once, then reuse the inactive ones instead of allocating garbage on every spawn.",
+    "prompt": "Use an object pool for bullets and particles: preallocate the peak count up front, take an inactive instance and reset its fields on spawn, mark it inactive on death instead of destroying it, and log a warning if the pool ever runs out."
+  },
+  {
+    "id": "state-machine",
+    "title": "Finite state machine",
+    "subtitle": "one state at a time",
+    "category": "Physics & gameplay",
+    "definition": "Keep a character in exactly one state, with an explicit table of which events move it to which state.",
+    "prompt": "Model the character with a finite state machine: one active state at a time, an explicit transition table keyed by state and event, events with no entry ignored, and enter, update and exit hooks on each state."
+  },
+  {
+    "id": "hitbox-hurtbox",
+    "title": "Hitbox and hurtbox",
+    "subtitle": "what hits, what gets hit",
+    "category": "Physics & gameplay",
+    "definition": "Deal damage only when an attack's active hitbox overlaps a defender's hurtbox, never the sprite bounds.",
+    "prompt": "Separate hitboxes from hurtboxes: enable each hitbox only during the attack's active frames, test it against the target's hurtboxes instead of sprite bounds, and register at most one hit per target per swing."
+  },
+  {
+    "id": "pathfinding",
+    "title": "A* pathfinding",
+    "subtitle": "search that aims at the goal",
+    "category": "Physics & gameplay",
+    "definition": "Expand the tile with the lowest cost so far plus a distance estimate, then rebuild the shortest path from parent links.",
+    "prompt": "Use A* on the navigation grid with a binary heap for the open set, g as the cost so far, a Manhattan heuristic for 4-way movement or octile for 8-way, ties on f broken towards lower h, and the path rebuilt from parent links when the goal is popped."
+  },
+  {
+    "id": "particle-system",
+    "title": "Particle system",
+    "subtitle": "one emitter, many short lives",
+    "category": "Physics & gameplay",
+    "definition": "One emitter plus emission rate, lifetime, spread, gravity and drag produces sparks, smoke and confetti from the same code.",
+    "prompt": "Build this as a particle system: one emitter with tunable emission rate, lifetime range, direction spread, initial speed range, gravity and drag, size and opacity curves over each particle's life, and particles taken from a fixed preallocated pool."
+  },
+  {
+    "id": "fixed-timestep",
+    "title": "Fixed timestep",
+    "subtitle": "physics on a steady clock",
+    "category": "Physics & gameplay",
+    "definition": "Step physics in constant 1/60 slices from an accumulator, so one long frame cannot add energy to the simulation.",
+    "prompt": "Run physics on a fixed 60 Hz timestep: add each frame's delta time to an accumulator capped at 0.25 s, step the simulation by 1/60 s while the accumulator holds at least that much, and draw objects interpolated between the last two physics states using the leftover fraction."
+  },
+  {
+    "id": "steering-behaviors",
+    "title": "Steering behaviors",
+    "subtitle": "nudge velocity toward a goal",
+    "category": "Physics & gameplay",
+    "definition": "Add a clamped steering force that turns velocity toward a desired one, slowing inside an arrival radius and separating from neighbours.",
+    "prompt": "Move units with steering behaviors: each frame compute steering as desired velocity minus current velocity, clamp it to a max force of about 4 times the max speed per second, and add it to the velocity; for arrive, scale the desired speed by distance divided by a slowing radius of about 4 unit widths, and add separation that pushes away from each neighbour closer than about 2 unit widths, harder the closer it is."
+  },
+  {
+    "id": "tunneling",
+    "title": "Tunneling",
+    "subtitle": "fast objects skip through walls",
+    "category": "Physics & gameplay",
+    "definition": "A fast object can jump past a wall between frames; cast the swept path or sub-step so each step is smaller than the object.",
+    "prompt": "For fast objects like bullets, test the swept path from last frame's position to the new one with a raycast or shape cast, or sub-step the physics so each step moves less than half the object's size, and turn on continuous collision detection for fast rigidbodies."
+  },
+  {
+    "id": "seeded-noise",
+    "title": "Seeded noise",
+    "subtitle": "same seed, same world",
+    "category": "Physics & gameplay",
+    "definition": "Build terrain from a seeded generator and stacked noise octaves, so the same number always rebuilds the same world.",
+    "prompt": "Generate the world from a seeded PRNG such as mulberry32 feeding 2D Perlin or simplex noise with 3 to 5 octaves, each at double the frequency and half the amplitude of the one before, store the seed in the save file, and never call Math.random in world generation."
+  },
+  {
+    "id": "frame-budget",
+    "title": "Frame budget",
+    "subtitle": "16.67 ms, and where it goes",
+    "category": "Optimization & architecture",
+    "definition": "A 60 fps frame has 16.67 ms shared by input, logic, physics and render; time each part and fix the largest first.",
+    "prompt": "Before optimising, time input, update, physics and render every frame with performance.now(), show each one in milliseconds against the 16.67 ms budget for 60 fps, and optimise the largest one first."
+  },
+  {
+    "id": "draw-calls",
+    "title": "Draw calls",
+    "subtitle": "one call, four hundred crates",
+    "category": "Optimization & architecture",
+    "definition": "Every mesh costs the CPU one draw call; instance the copies that share a mesh and material into a single call.",
+    "prompt": "Use GPU instancing for repeated objects that share one mesh and one material, so each group renders in a single draw call with a per-instance transform buffer, and merge static meshes that share a material into one mesh."
+  },
+  {
+    "id": "spatial-partitioning",
+    "title": "Spatial partitioning",
+    "subtitle": "only test what is nearby",
+    "category": "Optimization & architecture",
+    "definition": "Sort objects into grid cells so collision tests only touch what sits in the same cell or its neighbours.",
+    "prompt": "Use a uniform spatial grid for broad-phase collision with cells about twice the size of the largest object, rebuild it every frame, and test each object only against objects in its own cell and the 8 neighbouring cells."
+  },
+  {
+    "id": "overdraw",
+    "title": "Overdraw",
+    "subtitle": "the same pixel, shaded again",
+    "category": "Optimization & architecture",
+    "definition": "Each transparent layer shades the same pixel again, so keep sprites small, tightly trimmed and few.",
+    "prompt": "Reduce overdraw from transparent particles: cap how many can overlap, keep each sprite small on screen, trim sprite quads tightly around their visible pixels, and render heavy effects like smoke to a half-resolution buffer."
+  },
+  {
+    "id": "time-slicing",
+    "title": "Time slicing",
+    "subtitle": "spread the work across frames",
+    "category": "Optimization & architecture",
+    "definition": "Split expensive AI work into buckets and decide for one bucket per frame while every agent keeps moving.",
+    "prompt": "Time-slice expensive AI updates by splitting agents into 4 to 8 buckets by index and running decisions like pathfinding or target selection for one bucket per frame, while movement and animation still update every frame."
+  },
+  {
+    "id": "texture-atlas",
+    "title": "Texture atlas",
+    "subtitle": "one texture, one draw call",
+    "category": "Optimization & architecture",
+    "definition": "Pack many small sprites into one texture with per-sprite UV rectangles, so everything sharing it draws in one batch.",
+    "prompt": "Pack the sprites into one texture atlas, for example 2048 by 2048 with 2 px of padding around each sprite, store each sprite's UV rectangle in a JSON file, and draw every sprite that shares the atlas and shader in a single batch."
+  },
+  {
+    "id": "chunk-streaming",
+    "title": "Chunk streaming",
+    "subtitle": "load only what is near the player",
+    "category": "Optimization & architecture",
+    "definition": "Keep only the chunks near the player loaded, and unload later than you load so a border never causes reloads.",
+    "prompt": "Stream the world in fixed-size chunks of 32 by 32 tiles, keep every chunk within 2 chunks of the player loaded, load new chunks asynchronously off the main thread, unload a chunk only once it is more than 3 chunks away so a player standing on a border does not cause reloads, and reuse chunk objects from a pool."
+  },
+  {
+    "id": "gpgpu-ping-pong",
+    "title": "GPGPU ping-pong",
+    "subtitle": "two buffers, one step per frame",
+    "category": "Optimization & architecture",
+    "definition": "Alternate two GPU render targets each frame so a shader reads the previous state and writes the next, then swap.",
+    "prompt": "Simulate with GPGPU ping-pong: allocate two floating-point render targets, render the next state into target B by reading the previous state from target A, swap them each frame, and drive the particle or ripple system from the latest target's texture."
+  },
+  {
+    "id": "compute-shader",
+    "title": "Compute shader",
+    "subtitle": "parallel work, no triangles",
+    "category": "Optimization & architecture",
+    "definition": "Dispatches general-purpose parallel GPU workgroups in WebGPU with no raster pass, where WebGL2 uses GPGPU ping-pong instead.",
+    "prompt": "Use a WebGPU compute shader: declare a storage buffer of cell state, dispatch ceil(count / 64) workgroups of 64 invocations, read the previous state and write the next, then render the buffer directly; fall back to GPGPU ping-pong on WebGL2 and keep the same state layout."
+  }
+]
