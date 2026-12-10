@@ -227,7 +227,7 @@ function levelOfDetail(): Demo {
 /* 04 Frustum culling                                                  */
 /* ------------------------------------------------------------------ */
 function frustumCulling(): Demo {
-  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0, 4.0, 8.2], look: [0, 0.12, -0.1] });
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [2.6, 4.0, 7.4], look: [0, 0.12, -0.1] });
 
   const board = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.08, 3.1), mat(C.surface, { basic: true }));
   board.position.set(0, -0.04, -0.1);
@@ -263,17 +263,6 @@ function frustumCulling(): Demo {
     new THREE.Float32BufferAttribute([0, 0, 0, -spread, 0, depth, spread, 0, depth], 3)
   );
   wedgeGeo.setIndex([0, 1, 2]);
-  const wedge = new THREE.Mesh(
-    wedgeGeo,
-    new THREE.MeshBasicMaterial({
-      color: C.accent,
-      transparent: true,
-      opacity: 0.13,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      toneMapped: false
-    })
-  );
   const wedgeEdge = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
@@ -289,7 +278,7 @@ function frustumCulling(): Demo {
 
   const pivot = new THREE.Group();
   pivot.position.copy(apex);
-  pivot.add(wedge, wedgeEdge, apexDot);
+  pivot.add(wedgeEdge, apexDot);
   scene.add(pivot);
 
   const insideTest = (x: number, z: number, angle: number) => {
@@ -359,7 +348,7 @@ function fragmentShader(): Demo {
         vec3 L = normalize(vec3(-0.55, 0.62, 0.62));
         float lambert = clamp(dot(N, L), 0.0, 1.0);
         float shade = 0.42 + 0.58 * lambert;
-        shade = shade < 0.62 ? 0.55 : shade < 0.84 ? 0.8 : 1.0;
+        shade = shade < 0.62 ? 0.8 : shade < 0.86 ? 0.92 : 1.0;
         vec3 body = vec3(shade);
         // rim light keeps the silhouette crisp on paper
         body += vec3(0.05) * pow(1.0 - z, 3.0);
@@ -368,6 +357,9 @@ function fragmentShader(): Demo {
         float terminator = smoothstep(0.045, 0.0, abs(dot(N, L) - 0.08));
         vec3 color = mix(uPaper, body, edge);
         color = mix(color, uAccent, terminator * edge);
+        // crisp ink rim, like the outlined solids around it
+        float rim = smoothstep(0.012, 0.0, abs(r - 1.0));
+        color = mix(color, vec3(0.2, 0.169, 0.161), rim);
 
         gl_FragColor = vec4(color, 1.0);
       }
