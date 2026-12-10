@@ -5,12 +5,14 @@ import { sceneFor } from "../three/registry";
 type Props = {
   sceneId: string;
   className?: string;
-  solo?: boolean;
 };
 
-/** 16:10 slot: the shared full-viewport renderer paints this element's rectangle. */
-export function SceneSlot({ sceneId, className = "thumb" }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+/**
+ * A 16:10 stage canvas. The shared offscreen renderer paints this exact
+ * canvas each frame, so it moves with the DOM on the native compositor.
+ */
+export function SceneSlot({ sceneId, className = "" }: Props) {
+  const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -19,5 +21,12 @@ export function SceneSlot({ sceneId, className = "thumb" }: Props) {
     return () => handle.destroy();
   }, [sceneId]);
 
-  return <div ref={ref} className={className} data-scene={sceneId} aria-hidden="true" />;
+  return (
+    <canvas
+      ref={ref}
+      className={`scene-canvas ${className}`.trim()}
+      data-scene={sceneId}
+      aria-hidden="true"
+    />
+  );
 }

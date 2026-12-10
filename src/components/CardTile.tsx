@@ -33,7 +33,7 @@ export const CardTile = memo(function CardTile({ card, index, onOpen }: Props) {
         }
       }}
     >
-      <div className="thumb-wrap">
+      <div className="card-stage">
         <SceneSlot sceneId={card.id} />
       </div>
       <div className="card-body">

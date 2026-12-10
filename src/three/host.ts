@@ -10,7 +10,8 @@ export type Demo = {
 export type DemoFactory = () => Demo;
 
 type Entry = {
-  el: HTMLElement;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D | null;
   factory: DemoFactory;
   demo: Demo | null;
   t: number;
@@ -19,121 +20,7 @@ type Entry = {
 };
 
 const MAX_DPR = 2;
-
-function attachRenderer(renderer: THREE.WebGLRenderer) {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.autoClear = false;
-  renderer.setClearColor(0x000000, 0);
-}
-
-class GridHost {
-  private renderer: THREE.WebGLRenderer | null = null;
-  private entries: Entry[] = [];
-  private raf = 0;
-  private last = 0;
-  private paused = false;
-  private failed = false;
-
-  private ensure() {
-    if (this.renderer || this.failed) return this.renderer;
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.className = "gl-layer";
-      canvas.setAttribute("aria-hidden", "true");
-      document.body.appendChild(canvas);
-      const renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: true,
-        alpha: true,
-        powerPreference: "high-performance"
-      });
-      attachRenderer(renderer);
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
-      this.renderer = renderer;
-      window.addEventListener("resize", this.onResize);
-      return renderer;
-    } catch {
-      this.failed = true;
-      document.documentElement.dataset.gl = "off";
-      return null;
-    }
-  }
-
-  private onResize = () => {
-    if (!this.renderer) return;
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-  };
-
-  register(el: HTMLElement, factory: DemoFactory) {
-    const renderer = this.ensure();
-    if (!renderer) return { destroy: () => {} };
-
-    let entry!: Entry;
-    const observer = new IntersectionObserver(
-      (records) => {
-        for (const record of records) entry.visible = record.isIntersecting;
-      },
-      { rootMargin: "260px 0px" }
-    );
-    entry = { el, factory, demo: null, t: 0, visible: false, observer };
-    this.entries.push(entry);
-    observer.observe(el);
-
-    if (!this.raf) {
-      this.last = performance.now();
-      this.raf = requestAnimationFrame(this.frame);
-    }
-    return {
-      destroy: () => {
-        observer.disconnect();
-        this.entries = this.entries.filter((item) => item !== entry);
-        entry.demo?.dispose();
-      }
-    };
-  }
-
-  setPaused(paused: boolean) {
-    this.paused = paused;
-  }
-
-  private frame = (now: number) => {
-    this.raf = requestAnimationFrame(this.frame);
-    if (!this.renderer) return;
-    const dt = Math.min(Math.max((now - this.last) / 1000, 0), 0.05);
-    this.last = now;
-    if (this.paused || document.hidden) return;
-
-    const renderer = this.renderer;
-    const size = renderer.getSize(new THREE.Vector2());
-    renderer.setScissorTest(false);
-    renderer.setClearColor(0x000000, 0);
-    renderer.setViewport(0, 0, size.x, size.y);
-    renderer.clear(true, true, false);
-
-    for (const entry of this.entries) {
-      if (!entry.visible) continue;
-      const rect = entry.el.getBoundingClientRect();
-      if (rect.width < 2 || rect.height < 2) continue;
-      if (rect.bottom < 0 || rect.top > window.innerHeight) continue;
-      if (rect.right < 0 || rect.left > window.innerWidth) continue;
-
-      if (!entry.demo) entry.demo = entry.factory();
-      entry.t += dt;
-      entry.demo.update(entry.t, dt);
-
-      const y = size.y - rect.bottom;
-      renderer.setScissorTest(true);
-      renderer.setViewport(rect.left, y, rect.width, rect.height);
-      renderer.setScissor(rect.left, y, rect.width, rect.height);
-      renderer.render(entry.demo.scene, entry.demo.camera);
-    }
-    renderer.setScissorTest(false);
-  };
-}
-
-export const gridHost = new GridHost();
+const STAGE_BG = 0xf4f4f6;
 
 export class SoloStage {
   private renderer: THREE.WebGLRenderer;
@@ -157,10 +44,12 @@ export class SoloStage {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: "high-performance"
     });
-    attachRenderer(this.renderer);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.setClearColor(STAGE_BG, 1);
     this.demo = factory();
     this.time = startAt;
     this.resize();
@@ -173,29 +62,19 @@ export class SoloStage {
   private resize() {
     const width = this.container.clientWidth || 640;
     const height = this.container.clientHeight || 400;
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
-    const camera = this.demo.camera as THREE.PerspectiveCamera & THREE.OrthographicCamera;
+    const camera = this.demo.camera as THREE.PerspectiveCamera;
     if (camera.isPerspectiveCamera) {
       camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    } else if (camera.isOrthographicCamera) {
-      const baseAspect = 1.6;
-      const aspect = width / height;
-      const scale = Math.max(1, baseAspect / aspect);
-      camera.left = -6.4 * 0.5 * scale;
-      camera.right = 6.4 * 0.5 * scale;
       camera.updateProjectionMatrix();
     }
   }
 
   private draw(dt: number) {
-    const width = this.container.clientWidth || 640;
-    const height = this.container.clientHeight || 400;
     this.time += dt;
     this.demo.update(this.time, dt);
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, width, height);
-    this.renderer.clear(true, true, false);
     this.renderer.render(this.demo.scene, this.demo.camera);
   }
 
@@ -218,10 +97,6 @@ export class SoloStage {
   seek(time: number) {
     this.time = Math.max(0, time);
     this.demo.update(this.time, 0);
-    const width = this.container.clientWidth || 640;
-    const height = this.container.clientHeight || 400;
-    this.renderer.setViewport(0, 0, width, height);
-    this.renderer.clear(true, true, false);
     this.renderer.render(this.demo.scene, this.demo.camera);
   }
 
@@ -238,3 +113,149 @@ export class SoloStage {
     this.renderer.domElement.remove();
   }
 }
+
+/**
+ * Grid host: ONE offscreen WebGL renderer blits each visible card's scene into
+ * that card's own <canvas>. The canvas lives in the card's stage box, so it
+ * scrolls with the DOM on the native compositor (no lag) and is clipped by it.
+ */
+class GridHost {
+  private renderer: THREE.WebGLRenderer | null = null;
+  private entries: Entry[] = [];
+  private raf = 0;
+  private last = 0;
+  private paused = false;
+  private failed = false;
+  private glW = 0;
+  private glH = 0;
+
+  private ensure() {
+    if (this.renderer || this.failed) return this.renderer;
+    try {
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
+      });
+      renderer.setPixelRatio(1);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.autoClear = true;
+      renderer.setClearColor(STAGE_BG, 1);
+      renderer.domElement.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault();
+        this.failed = true;
+      });
+      this.renderer = renderer;
+      this.glW = 0;
+      this.glH = 0;
+      return renderer;
+    } catch {
+      this.failed = true;
+      document.documentElement.dataset.gl = "off";
+      return null;
+    }
+  }
+
+  register(canvas: HTMLCanvasElement, factory: DemoFactory) {
+    const renderer = this.ensure();
+    if (!renderer) return { destroy: () => {} };
+
+    let entry!: Entry;
+    const observer = new IntersectionObserver(
+      (records) => {
+        for (const record of records) entry.visible = record.isIntersecting;
+      },
+      { rootMargin: "300px 0px" }
+    );
+    const ctx = canvas.getContext("2d", { alpha: false });
+    entry = { canvas, ctx, factory, demo: null, t: 0, visible: false, observer };
+    this.entries.push(entry);
+    observer.observe(canvas);
+
+    if (!this.raf) {
+      this.last = performance.now();
+      this.raf = requestAnimationFrame(this.frame);
+    }
+    return {
+      destroy: () => {
+        observer.disconnect();
+        this.entries = this.entries.filter((item) => item !== entry);
+        entry.demo?.dispose();
+      }
+    };
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+  }
+
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const renderer = this.renderer;
+    if (!renderer) return;
+    const dt = Math.min(Math.max((now - this.last) / 1000, 0), 0.05);
+    this.last = now;
+    if (this.paused || document.hidden) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    type Job = { entry: Entry; w: number; h: number };
+    const jobs: Job[] = [];
+    let maxW = 0;
+    let maxH = 0;
+
+    for (const entry of this.entries) {
+      if (!entry.visible) continue;
+      const rect = entry.canvas.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) continue;
+      if (rect.bottom < -40 || rect.top > vh + 40) continue;
+      if (rect.right < -40 || rect.left > vw + 40) continue;
+
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (entry.canvas.width !== w) entry.canvas.width = w;
+      if (entry.canvas.height !== h) entry.canvas.height = h;
+      if (w > maxW) maxW = w;
+      if (h > maxH) maxH = h;
+      jobs.push({ entry, w, h });
+    }
+    if (!jobs.length) return;
+
+    if (maxW > this.glW || maxH > this.glH) {
+      this.glW = Math.max(this.glW, maxW);
+      this.glH = Math.max(this.glH, maxH);
+      renderer.setSize(this.glW, this.glH, false);
+    }
+
+    const glCanvas = renderer.domElement;
+
+    for (const { entry, w, h } of jobs) {
+      if (!entry.demo) entry.demo = entry.factory();
+      entry.t += dt;
+      entry.demo.update(entry.t, dt);
+
+      const camera = entry.demo.camera as THREE.PerspectiveCamera;
+      if (camera.isPerspectiveCamera) {
+        const aspect = w / h;
+        if (Math.abs(camera.aspect - aspect) > 0.001) {
+          camera.aspect = aspect;
+          camera.updateProjectionMatrix();
+        }
+      }
+
+      // Render into the top-left corner of the shared offscreen buffer.
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, this.glH - h, w, h);
+      renderer.render(entry.demo.scene, entry.demo.camera);
+
+      if (entry.ctx) {
+        entry.ctx.drawImage(glCanvas, 0, 0, w, h, 0, 0, w, h);
+      }
+    }
+  };
+}
+
+export const gridHost = new GridHost();

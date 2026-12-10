@@ -2,250 +2,194 @@ import * as THREE from "three";
 import type { Demo } from "./host";
 import {
   C,
+  box,
   clamp,
   createDemo,
-  disc,
   easeOutBack,
   easeOutCubic,
-  grid,
-  ground,
   hash,
-  lineMat,
   mat,
   noise1,
   polyline,
-  ring,
+  slab,
   smooth,
   sphere,
   studio
 } from "./stage";
 
-/** small character: body + head, origin at the feet, ~1.3 units tall */
+/** small clean character: body block + ink head, origin at the feet */
 function character(color: number = C.white) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.5), mat(color));
-  body.position.y = 0.425;
+  const body = box(0.42, 0.76, 0.36, color);
+  body.position.y = 0.38;
   group.add(body);
-  const head = sphere(0.24, C.ink, { seg: 18 });
-  head.position.y = 1.08;
+  const head = sphere(0.19, C.ink);
+  head.position.y = 0.94;
   group.add(head);
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.55), mat(C.surface, { basic: true }));
-  foot.position.y = 0.025;
-  group.add(foot);
-  const outline = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.57, 0.87, 0.52)),
-    lineMat(C.ink, 0.28)
-  );
-  outline.position.y = 0.425;
-  group.add(outline);
   return group;
 }
 
 function ghostCharacter() {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(0.55, 0.85, 0.5),
-    mat(C.tertiary, { basic: true, opacity: 0.22 })
+    new THREE.BoxGeometry(0.42, 0.76, 0.36),
+    new THREE.MeshBasicMaterial({ color: C.tertiary, transparent: true, opacity: 0.34, toneMapped: false })
   );
-  body.position.y = 0.425;
+  body.position.y = 0.38;
   group.add(body);
   return group;
 }
 
+function laneBar(scene: THREE.Scene, x: number, y: number, width: number, height = 0.12) {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.44), mat(C.surface, { basic: true }));
+  bar.position.set(x, y, 0);
+  scene.add(bar);
+  return bar;
+}
+
 /* ------------------------------------------------------------------ */
-/* 10 Delta time                                                       */
+/* 11 Delta time                                                       */
 /* ------------------------------------------------------------------ */
 function deltaTime(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.45 } });
-  ground(scene);
-  grid(scene, { size: 18, divisions: 18, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  laneBar(scene, 0, 0.2, 5.3);
+  laneBar(scene, 0, 1.5, 5.3);
 
-  const lane = (y: number) => {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 0.6), mat(C.surfaceDeep, { basic: true }));
-    bar.position.set(0, y, 0);
-    scene.add(bar);
-  };
-  lane(0.2);
-  lane(1.62);
-
-  const finish = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 0.9), mat(C.surfaceDeep, { basic: true }));
-  finish.position.set(2.25, 1.3, 0);
+  const finish = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 1.9, 0.42),
+    new THREE.MeshBasicMaterial({ color: C.secondary, transparent: true, opacity: 0.35, toneMapped: false })
+  );
+  finish.position.set(2.45, 0.95, 0);
   scene.add(finish);
 
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.92), mat(C.ink));
-  const bottom = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.92), mat(C.accent));
-  scene.add(top, bottom);
+  const smooth60 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat(C.ink));
+  const choppy14 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat(C.accent));
+  scene.add(smooth60, choppy14);
 
-  const startX = -2.15;
-  const span = 4.3;
-  const framesTotal = 60 * 3 + 14 * 3;
-
-  const ticks = new THREE.Group();
-  const tickMeshes: THREE.Mesh[] = [];
-  for (let i = 0; i < 22; i += 1) {
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat(C.ink, { basic: true, opacity: 0.4 }));
-    ticks.add(tick);
-    tickMeshes.push(tick);
-  }
-  scene.add(ticks);
+  const startX = -2.35;
+  const span = 4.7;
 
   const update = (t: number) => {
     const cycle = 6;
     const tc = t % cycle;
-    const slow = tc > 3;
-    const frames = 60 * Math.min(tc, 3) + 14 * Math.max(0, tc - 3);
-    const topX = startX + (frames / framesTotal) * span;
-    const bottomX = startX + (tc / cycle) * span;
-    top.position.set(topX, 2.06, 0);
-    bottom.position.set(bottomX, 0.66, 0);
-    top.rotation.y = t * 0.5;
-    bottom.rotation.y = t * 0.5;
+    const smoothProgress = clamp(tc / cycle);
+    smooth60.position.set(startX + smoothProgress * span, 1.76, 0);
+    smooth60.rotation.y = t * 0.6;
 
-    tickMeshes.forEach((tick, i) => {
-      const frameIndex = Math.floor(frames) - (tickMeshes.length - 1 - i) * (slow ? 1 : 3);
-      tick.position.set(startX + (frameIndex / framesTotal) * span, 2.48, 0.42);
-      tick.visible = frameIndex >= 0;
-      tick.scale.setScalar(slow ? 1.5 : 0.85);
-    });
+    // 14 fps: same distance and time, but only 14 updates per second
+    const frameStep = 1 / 14;
+    const quantised = Math.floor(tc / frameStep) * frameStep;
+    const choppyProgress = clamp(quantised / cycle);
+    choppy14.position.set(startX + choppyProgress * span, 0.46, 0);
+    choppy14.rotation.y = t * 0.6;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 11 Coyote time                                                      */
+/* 12 Coyote time                                                      */
 /* ------------------------------------------------------------------ */
 function coyoteTime(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.25 } });
-  ground(scene);
-  grid(scene, { size: 18, divisions: 18, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  const floorY = 0.78;
 
-  const floorY = 0.95;
-  const left = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 1.4), mat(C.white));
-  left.position.set(-1.35, floorY, 0);
+  const left = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.22, 0.7), mat(C.white));
+  left.position.set(-1.55, floorY, 0);
   scene.add(left);
-  const leftEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(2.1, 0.3, 1.4)),
-    lineMat(C.ink, 0.2)
-  );
-  leftEdge.position.copy(left.position);
-  scene.add(leftEdge);
-  const right = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.3, 1.4), mat(C.white));
-  right.position.set(1.25, floorY, 0);
+  const right = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 0.7), mat(C.white));
+  right.position.set(1.55, floorY, 0);
   scene.add(right);
-  const rightEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.9, 0.3, 1.4)),
-    lineMat(C.ink, 0.2)
-  );
-  rightEdge.position.copy(right.position);
-  scene.add(rightEdge);
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 1.4), mat(C.accent, { basic: true }));
-  edge.position.set(-0.30, floorY, 0);
+
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.72), mat(C.accent, { basic: true }));
+  edge.position.set(-0.55, floorY, 0);
   scene.add(edge);
 
-  const jumper = character();
-  scene.add(jumper);
-  const faller = ghostCharacter();
-  scene.add(faller);
+  const hero = character();
+  scene.add(hero);
+  const ghost = ghostCharacter();
+  scene.add(ghost);
 
-  const arc = polyline([], C.accent, 0.55);
-  scene.add(arc);
+  const arcPoints: THREE.Vector3[] = [];
+  for (let i = 0; i <= 26; i += 1) {
+    const p = i / 26;
+    arcPoints.push(new THREE.Vector3(-0.5 + p * 1.9, floorY + 0.5 + Math.sin(p * Math.PI) * 0.8, 0.02));
+  }
+  scene.add(polyline(arcPoints, C.accent, 0.8));
 
-  const windowBar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.09), mat(C.accent, { basic: true }));
-  windowBar.position.set(-0.08, floorY - 0.05, 0.55);
-  scene.add(windowBar);
-
-  const ledgeTime = 0.85;
-  const jumpAt = ledgeTime + 0.11;
-  const speed = 1.75;
-  const startX = -2.2;
-
-  const jumpPoint = (tj: number) => ({
-    x: startX + speed * (jumpAt + tj),
-    y: floorY + 0.16 + 3.8 * tj - 12 * tj * tj
-  });
+  const startX = -2.25;
+  const speed = 1.5;
+  const ledgeAt = 1.13;
+  const jumpAt = ledgeAt + 0.12;
 
   const update = (t: number) => {
-    const cycle = 4.4;
+    const cycle = 4.6;
     const tc = t % cycle;
-
     const runX = startX + speed * tc;
-    const jumperY = tc < jumpAt ? floorY + 0.16 : Math.max(floorY + 0.16, jumpPoint(tc - jumpAt).y);
-    jumper.position.set(Math.min(2.2, runX), jumperY, 0);
-    jumper.rotation.z = tc > jumpAt && tc < jumpAt + 0.9 ? -0.18 : 0;
-    jumper.visible = runX < 2.25;
 
-    const fallX = startX + speed * tc;
-    const afterEdge = tc - ledgeTime;
-    const fallY =
-      afterEdge > 0 ? floorY + 0.16 - 4.9 * afterEdge * afterEdge * 1.25 : floorY + 0.16;
-    faller.position.set(fallX, fallY, -0.55);
-    faller.rotation.z = afterEdge > 0 ? -0.3 : 0;
-    faller.visible = runX < 2.25;
+    const airTime = Math.max(0, tc - jumpAt);
+    const jumpY = floorY + 0.11 + 5.4 * airTime - 6.0 * airTime * airTime;
+    const landed = airTime > 0.9;
+    hero.position.set(Math.min(2.2, runX), tc < jumpAt || landed ? floorY + 0.11 : Math.max(floorY + 0.11, jumpY), 0);
+    hero.rotation.z = tc > jumpAt && tc < jumpAt + 0.9 ? -0.14 : 0;
+    hero.visible = runX < 2.3;
 
-    const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= 26; i += 1) {
-      const tj = (i / 26) * 0.85;
-      const p = jumpPoint(tj);
-      if (p.y >= floorY + 0.16) points.push(new THREE.Vector3(p.x, p.y, 0.02));
-    }
-    (arc.geometry as THREE.BufferGeometry).setFromPoints(points);
-
-    const remaining = clamp(1 - (tc - ledgeTime) / 0.11);
-    windowBar.visible = remaining > 0;
-    windowBar.scale.x = 0.4 + remaining * 0.6;
+    const fallTime = Math.max(0, tc - ledgeAt);
+    ghost.position.set(runX, floorY + 0.11 - 4.2 * fallTime * fallTime, 0);
+    ghost.rotation.z = fallTime > 0 ? -0.2 : 0;
+    ghost.visible = runX < 2.15;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 12 Easing                                                           */
+/* 13 Easing                                                           */
 /* ------------------------------------------------------------------ */
 function easing(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.3 } });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
 
   const rows = [
-    { y: 2.25, fn: (p: number) => p, color: C.tertiary },
-    { y: 1.25, fn: easeOutCubic, color: C.ink },
-    { y: 0.25, fn: easeOutBack, color: C.accent }
+    { y: 0.55, fn: (p: number) => p, color: C.tertiary },
+    { y: 1.45, fn: easeOutCubic, color: C.ink },
+    { y: 2.35, fn: easeOutBack, color: C.accent }
   ];
-  const startX = -0.85;
-  const endX = 2.15;
+  const startX = -2.45;
+  const endX = 1.55;
   const squares: THREE.Mesh[] = [];
 
   for (const row of rows) {
-    const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= 40; i += 1) {
-      const p = i / 40;
-      points.push(new THREE.Vector3(startX + p * (endX - startX), row.y + 0.28 + row.fn(p) * 0.62, 0.3));
+    laneBar(scene, 0, row.y - 0.31, 5.2, 0.05);
+    const pathPoints: THREE.Vector3[] = [];
+    for (let i = 0; i <= 36; i += 1) {
+      const p = i / 36;
+      pathPoints.push(new THREE.Vector3(startX + row.fn(p) * (endX - startX), row.y + 0.05, -0.02));
     }
-    scene.add(polyline(points, row.color, row.color === C.tertiary ? 0.6 : 0.9));
+    scene.add(polyline(pathPoints, row.color, 0.18));
+    const dotA = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.2), mat(row.color, { basic: true }));
+    dotA.position.set(startX, row.y - 0.31, 0.01);
+    scene.add(dotA);
+    const dotB = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.2), mat(row.color, { basic: true }));
+    dotB.position.set(endX, row.y - 0.31, 0.01);
+    scene.add(dotB);
 
-    const plot: THREE.Vector3[] = [];
-    for (let i = 0; i <= 30; i += 1) {
-      const p = i / 30;
-      plot.push(new THREE.Vector3(-2.3 + p * 1.2, row.y - 0.28 + row.fn(p) * 0.72, 0.3));
+    const square = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), mat(row.color, { own: row.color === C.tertiary }));
+    if (row.color === C.tertiary) {
+      (square.material as THREE.MeshLambertMaterial).transparent = true;
+      (square.material as THREE.MeshLambertMaterial).opacity = 0.55;
     }
-    scene.add(polyline(plot, row.color, row.color === C.tertiary ? 0.7 : 1));
-    scene.add(
-      new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.02), mat(C.light, { basic: true })).translateY(row.y - 0.32)
-    );
-
-    const square = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), mat(row.color));
     squares.push(square);
     scene.add(square);
   }
 
   const update = (t: number) => {
-    const cycle = 2.5;
+    const cycle = 2.6;
     const p = (t % cycle) / cycle;
-    const move = p < 0.7 ? smooth(p / 0.7) : 1;
+    const move = p < 0.72 ? clamp(p / 0.72) : 1;
     rows.forEach((row, i) => {
       const eased = row.fn(move);
-      squares[i].position.set(startX + eased * (endX - startX), row.y + 0.5 + eased * 0.62, 0.3);
-      squares[i].rotation.y = t * 0.7;
+      squares[i].position.set(startX + eased * (endX - startX), row.y + 0.05, 0);
+      squares[i].rotation.y = t * 0.6;
     });
   };
 
@@ -253,299 +197,274 @@ function easing(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 13 Screen shake                                                     */
+/* 14 Screen shake                                                     */
 /* ------------------------------------------------------------------ */
 function screenShake(): Demo {
-  const { scene, camera } = studio({ pos: [0, 2.2, 7.2], look: [0, 1.0, 0], fov: 30 });
-  ground(scene);
-  grid(scene, { size: 16, divisions: 16, opacity: 0.32 });
+  const { scene, camera } = studio({ pos: [0, 2.4, 8.4], look: [0, 0.75, 0], fov: 26 });
+  slab(scene, { w: 4.2, d: 2.5, r: 0.4 });
 
   const tower = new THREE.Group();
-  for (let i = 0; i < 4; i += 1) {
-    const block = new THREE.Mesh(new THREE.BoxGeometry(1.0 - i * 0.16, 0.42, 1.0 - i * 0.16), mat(C.white));
-    block.position.y = 0.21 + i * 0.44;
-    block.rotation.y = i * 0.2;
+  for (let i = 0; i < 3; i += 1) {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.9 - i * 0.16, 0.4, 0.9 - i * 0.16), mat(C.white));
+    block.position.y = 0.2 + i * 0.42;
+    block.rotation.y = i * 0.18;
     tower.add(block);
   }
-  tower.position.set(0.5, 0, -0.3);
+  tower.position.set(0.5, 0, -0.2);
   scene.add(tower);
 
-  const ball = sphere(0.5, C.accent);
-  ball.position.set(-1.9, 0.5, 0.5);
+  const ball = sphere(0.34, C.white);
   scene.add(ball);
 
-  const traumaBar = new THREE.Group();
-  traumaBar.add(
-    new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.03), mat(C.ink, { basic: true, opacity: 0.22 }))
+  const impact = new THREE.Mesh(
+    new THREE.RingGeometry(0.2, 0.27, 40),
+    new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, opacity: 0.95, side: THREE.DoubleSide, toneMapped: false })
   );
-  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.03), mat(C.accent, { basic: true }));
-  fill.position.z = 0.001;
-  traumaBar.add(fill);
-  traumaBar.position.set(-0.35, -0.36, -1.5);
-  camera.add(traumaBar);
-  scene.add(camera);
+  scene.add(impact);
 
   const base = camera.position.clone();
+  const look = new THREE.Vector3(0, 0.75, 0);
 
   const update = (t: number) => {
     const tc = t % 2.8;
-    const hits = [0.45, 1.55];
+    const hits = [0.5, 1.55];
     let trauma = 0;
     for (const hit of hits) {
       const dt = tc - hit;
-      if (dt >= 0) trauma = Math.max(trauma, 0.85 - dt * 1.05);
+      if (dt >= 0) trauma = Math.max(trauma, 0.9 - dt * 1.1);
     }
     trauma = clamp(trauma);
     const power = trauma * trauma;
+
+    const approach = Math.min(1, tc / 0.5);
+    const recoil = tc > 0.5 ? Math.min(1, (tc - 0.5) / 0.3) * 0.55 : 0;
+    ball.position.set(-1.85 + approach * 1.75 - recoil, 0.34, 0.28);
+
     camera.position.set(
-      base.x + 0.3 * power * (noise1(tc * 22, 1) - 0.5) * 2,
-      base.y + 0.22 * power * (noise1(tc * 19, 2) - 0.5) * 2,
+      base.x + 0.26 * power * (noise1(tc * 24, 1) - 0.5) * 2,
+      base.y + 0.18 * power * (noise1(tc * 20, 2) - 0.5) * 2,
       base.z
     );
-    camera.rotation.z = 0.03 * power * (noise1(tc * 17, 3) - 0.5) * 2;
-    fill.scale.x = Math.max(0.001, trauma);
-    fill.position.x = -0.35 * (1 - trauma);
-    fill.visible = trauma > 0.02;
-    ball.position.set(-1.9, 0.5 + Math.max(0, Math.sin(tc * 6)) * 0.3 * power, 0.5);
-    tower.rotation.z = 0.05 * power;
+    camera.rotation.z = 0.028 * power * (noise1(tc * 18, 3) - 0.5) * 2;
+    camera.lookAt(look);
+    camera.rotation.z += 0.028 * power * (noise1(tc * 18, 3) - 0.5) * 2;
+
+    tower.rotation.z = -0.04 * power;
+
+    const flash = tc > 0.5 && tc < 0.85 ? 1 - (tc - 0.5) / 0.35 : 0;
+    impact.visible = flash > 0;
+    impact.position.set(0.05, 0.55, 0.45);
+    impact.scale.setScalar(0.7 + (1 - flash) * 0.8);
+    (impact.material as THREE.MeshBasicMaterial).opacity = flash * 0.95;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 14 Squash and stretch                                               */
+/* 15 Squash and stretch                                               */
 /* ------------------------------------------------------------------ */
 function squashStretch(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.2 } });
-  ground(scene);
-  grid(scene, { size: 16, divisions: 16, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  laneBar(scene, 0, 0.02, 5.4, 0.05);
 
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.62, 36, 26), mat(C.accent));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), mat(C.accent));
   scene.add(ball);
   const ghost = new THREE.Mesh(
-    new THREE.SphereGeometry(0.62, 22, 18),
-    mat(C.tertiary, { basic: true, opacity: 0.18 })
+    new THREE.SphereGeometry(0.5, 20, 16),
+    new THREE.MeshBasicMaterial({ color: C.tertiary, transparent: true, opacity: 0.2, toneMapped: false })
   );
   scene.add(ghost);
-  const shadow = disc(0.62, C.ink, 0.1);
-  scene.add(shadow);
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.16), mat(C.surfaceDeep, { basic: true, own: true }));
+  contact.position.y = 0.06;
+  scene.add(contact);
 
   const update = (t: number) => {
-    const cycle = 1.8;
+    const cycle = 1.9;
     const p = (t % cycle) / cycle;
-    const height = 2.3 * Math.sin(Math.PI * p);
-    const x = -1.1 + Math.sin(t * 0.45) * 1.1;
-    const vy = 2.3 * Math.PI * Math.cos(Math.PI * p);
+    const height = 2.0 * Math.sin(Math.PI * p);
+    const x = -1.15 + Math.sin(t * 0.42) * 1.0;
 
-    const speedFactor = clamp(Math.abs(vy) / 5);
+    const vy = 2.0 * Math.PI * Math.cos(Math.PI * p);
+    const speedFactor = clamp(Math.abs(vy) / 5.5);
     const landing = Math.exp(-Math.pow(Math.min(p, 1 - p) / 0.05, 2));
-    const sy = (1 + 0.32 * speedFactor) * (1 - 0.36 * landing);
+    const sy = (1 + 0.3 * speedFactor) * (1 - 0.34 * landing);
     const sxz = 1 / Math.sqrt(sy);
 
-    ball.position.set(x, 0.62 + height, 0);
+    ball.position.set(x, 0.5 + height, 0);
     ball.scale.set(sxz, sy, sxz);
-    ball.rotation.y = x * 0.5;
-    ghost.position.copy(ball.position);
-    shadow.position.set(x, 0.005, 0);
-    shadow.scale.setScalar(1 + height * 0.22);
-    (shadow.material as THREE.MeshBasicMaterial).opacity = 0.13 - height * 0.03;
+    ball.rotation.y = x * 0.4;
+    ghost.position.set(x, 0.5, 0);
+    contact.scale.x = 1 + height * 0.28;
+    (contact.material as THREE.MeshBasicMaterial).opacity = 0.9 - height * 0.22;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 15 Camera deadzone                                                  */
+/* 16 Camera deadzone                                                  */
 /* ------------------------------------------------------------------ */
 function cameraDeadzone(): Demo {
-  const { scene, camera } = studio({ pos: [0, 6.6, 0.001], look: [0, 0, 0], fov: 30 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0 } });
+  camera.position.set(0, 9, 0.001);
+  camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
-  scene.background = new THREE.Color(C.bg);
 
-  const world = new THREE.Group();
-  scene.add(world);
-
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), mat(C.bg, { basic: true }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.01;
-  world.add(floor);
-
-  const lines: THREE.Vector3[] = [];
-  for (let i = -12; i <= 12; i += 1) {
-    lines.push(new THREE.Vector3(i, 0, -12), new THREE.Vector3(i, 0, 12));
-    lines.push(new THREE.Vector3(-12, 0, i), new THREE.Vector3(12, 0, i));
-  }
-  world.add(
-    new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), lineMat(C.light, 0.55))
-  );
-
-  for (let i = 0; i < 16; i += 1) {
-    const height = 0.3 + hash(i * 7) * 0.6;
-    const block = new THREE.Mesh(new THREE.BoxGeometry(0.7, height, 0.7), mat(C.white));
-    block.position.set(-7 + hash(i * 3) * 14, height / 2, -7 + hash(i * 5) * 14);
-    world.add(block);
+  for (let i = 0; i < 9; i += 1) {
+    const height = 0.26 + hash(i * 7) * 0.3;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.55, height, 0.55), mat(C.white));
+    block.position.set(-4.4 + hash(i * 3) * 8.8, height / 2, -2.4 + hash(i * 5) * 4.8);
+    scene.add(block);
   }
 
-  const trailPoints: THREE.Vector3[] = [];
-  const trail = new THREE.Line(new THREE.BufferGeometry(), lineMat(C.accent, 0.4));
-  scene.add(trail);
-
-  const player = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.3, 28), mat(C.accent));
-  player.position.y = 0.18;
-  world.add(player);
+  const player = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 24), mat(C.accent));
+  player.position.y = 0.12;
+  scene.add(player);
 
   const frame = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.PlaneGeometry(5.6, 3.5)),
-    lineMat(C.ink, 0.22)
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.4, 2.75)),
+    new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.32, toneMapped: false })
   );
   frame.rotation.x = -Math.PI / 2;
-  frame.position.y = 0.02;
+  frame.position.y = 0.03;
   scene.add(frame);
 
   const deadzone = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.95, 1.2)),
-    lineMat(C.secondary, 0.8)
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.7, 1.05)),
+    new THREE.LineBasicMaterial({ color: C.secondary, transparent: true, opacity: 0.8, toneMapped: false })
   );
   deadzone.rotation.x = -Math.PI / 2;
-  deadzone.position.y = 0.03;
+  deadzone.position.y = 0.04;
   scene.add(deadzone);
 
   const target = new THREE.Vector2(0, 0);
 
   const update = (t: number) => {
-    const px = Math.sin(t * 0.46) * 1.9;
-    const pz = Math.sin(t * 0.31) * 1.2;
-    if (px > target.x + 0.97) target.x = px - 0.97;
-    if (px < target.x - 0.97) target.x = px + 0.97;
-    if (pz > target.y + 0.6) target.y = pz - 0.6;
-    if (pz < target.y - 0.6) target.y = pz + 0.6;
+    const px = Math.sin(t * 0.44) * 1.7;
+    const pz = Math.sin(t * 0.3) * 1.05;
+    if (px > target.x + 0.85) target.x = px - 0.85;
+    if (px < target.x - 0.85) target.x = px + 0.85;
+    if (pz > target.y + 0.52) target.y = pz - 0.52;
+    if (pz < target.y - 0.52) target.y = pz + 0.52;
 
     player.position.x = px;
     player.position.z = pz;
-    player.rotation.y = t * 1.5;
-    world.position.set(-target.x, 0, -target.y);
-    deadzone.position.set(target.x, 0.03, target.y);
-    frame.position.set(target.x, 0.02, target.y);
-
-    trailPoints.push(new THREE.Vector3(px, 0.05, pz));
-    if (trailPoints.length > 46) trailPoints.shift();
-    (trail.geometry as THREE.BufferGeometry).setFromPoints(trailPoints);
+    player.rotation.y = t * 1.4;
+    frame.position.x = target.x;
+    frame.position.z = target.y;
+    deadzone.position.x = target.x;
+    deadzone.position.z = target.y;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 16 Input buffering                                                  */
+/* 17 Input buffering                                                  */
 /* ------------------------------------------------------------------ */
 function inputBuffering(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.25 } });
-  ground(scene);
-  grid(scene, { size: 18, divisions: 18, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
 
-  const platform = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 1.4), mat(C.white));
-  platform.position.set(0.2, 0.7, 0);
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.2, 0.8), mat(C.white));
+  platform.position.set(0, 0.9, 0);
   scene.add(platform);
-  const platformEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(4.2, 0.3, 1.4)),
-    lineMat(C.ink, 0.2)
+
+  const hero = character();
+  scene.add(hero);
+
+  const pressRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.216, 0.24, 72),
+    new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, opacity: 0.9, side: THREE.DoubleSide, toneMapped: false })
   );
-  platformEdge.position.copy(platform.position);
-  scene.add(platformEdge);
-
-  const jumper = character();
-  const stayer = ghostCharacter();
-  scene.add(jumper, stayer);
-
-  const pressRing = ring(0.3, C.accent, 0.9);
+  pressRing.rotation.x = -Math.PI / 2;
   scene.add(pressRing);
 
-  const bufferBar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.08), mat(C.accent, { basic: true }));
-  bufferBar.position.set(1.0, 0.95, 0.4);
-  scene.add(bufferBar);
+  const buffer = new THREE.Group();
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.16), mat(C.surfaceDeep, { basic: true }));
+  buffer.add(back);
+  const fillMat = new THREE.MeshBasicMaterial({ color: C.accent, toneMapped: false });
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.16), fillMat);
+  fill.position.z = 0.001;
+  buffer.add(fill);
+  buffer.position.set(-1.9, 2.55, 0.2);
+  scene.add(buffer);
 
-  const landAt = 1.0;
-  const pressAt = 0.9;
-  const startY = 3.9;
+  const heroX = 0.9;
+  const startY = 2.85;
+  const landAt = 1.05;
+  const pressAt = 0.85;
 
   const update = (t: number) => {
-    const cycle = 3.1;
+    const cycle = 3.2;
     const tc = t % cycle;
-    const fallY =
+    const floor = 1.0;
+    const fall =
       tc < landAt
-        ? 0.95 + (startY - 0.95) * (1 - Math.pow(tc / landAt, 2))
-        : 0.95 + Math.max(0, 3.6 * (tc - landAt) - 10.2 * Math.pow(tc - landAt, 2));
+        ? floor + (startY - floor) * (1 - Math.pow(tc / landAt, 2))
+        : floor + Math.max(0, 2.4 * (tc - landAt) - 8.5 * Math.pow(tc - landAt, 2));
+    hero.position.set(heroX, Math.max(floor, fall), 0);
 
-    jumper.position.set(1.0, Math.max(0.85, fallY - 0.1), 0.1);
-    stayer.position.set(-1.1, 0.85, 0.1);
-    stayer.visible = true;
+    const press = clamp((tc - pressAt) / 0.4);
+    pressRing.visible = tc >= pressAt && tc < pressAt + 0.5;
+    pressRing.position.set(heroX, Math.max(floor, fall) + 0.1, 0.01);
+    pressRing.scale.setScalar(0.4 + press * 1.5);
+    (pressRing.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - press);
 
-    const pulse = clamp((tc - pressAt) / 0.45);
-    pressRing.visible = tc >= pressAt && tc < pressAt + 0.45;
-    pressRing.position.set(1.0, Math.max(0.85, fallY - 0.1) + 1.4, 0.1);
-    pressRing.scale.setScalar(0.45 + pulse * 1.3);
-    (pressRing.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - pulse);
-
-    bufferBar.visible = tc >= pressAt - 0.02;
-    bufferBar.scale.x = Math.max(0.01, 1 - clamp((tc - pressAt) / 0.4));
+    buffer.visible = tc >= pressAt - 0.02;
+    const left = clamp(1 - (tc - pressAt) / 0.4);
+    fill.scale.x = Math.max(0.01, left);
+    fill.position.x = -0.525 * (1 - left);
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 17 Acceleration and friction                                        */
+/* 18 Acceleration and friction                                        */
 /* ------------------------------------------------------------------ */
 function acceleration(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.25 } });
-  ground(scene);
-  grid(scene, { size: 18, divisions: 18, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  laneBar(scene, 0, 0.2, 5.2);
+  laneBar(scene, 0, 1.5, 5.2);
 
-  const lane = (y: number) => {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 0.6), mat(C.surfaceDeep, { basic: true }));
-    bar.position.set(0, y, 0);
-    scene.add(bar);
-  };
-  lane(0.06);
-  lane(1.6);
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.9), mat(C.ink));
-  const bottom = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.9), mat(C.accent));
-  scene.add(top, bottom);
+  const snapCube = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), mat(C.ink));
+  const smoothCube = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), mat(C.accent));
+  scene.add(snapCube, smoothCube);
 
   const pips: THREE.Mesh[] = [];
-  for (let i = 0; i < 16; i += 1) {
-    const pip = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), mat(C.accent, { basic: true }));
-    pip.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 8; i += 1) {
+    const pip = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.09), mat(C.accent, { basic: true, own: true }));
     scene.add(pip);
     pips.push(pip);
   }
 
-  const bottomPos = (tc: number) => {
-    const p = tc % 3.2;
-    if (p < 0.5) return -2.15;
-    if (p < 1.0) return -2.15 + smooth((p - 0.5) / 0.5) * 4.3;
-    if (p < 1.5) return 2.15;
-    if (p < 2.1) return 2.15 - smooth((p - 1.5) / 0.6) * 4.3;
-    return -2.15;
+  const startX = -2.3;
+  const endX = 2.3;
+  const smoothPos = (tc: number) => {
+    const p = tc % 3.0;
+    if (p < 0.6) return startX;
+    if (p < 1.4) return startX + smooth((p - 0.6) / 0.8) * (endX - startX);
+    if (p < 1.7) return endX;
+    if (p < 2.5) return endX - smooth((p - 1.7) / 0.8) * (endX - startX);
+    return startX;
   };
 
   const update = (t: number) => {
-    const tc = t % 3.2;
-    const snap = tc < 0.55 ? -2.15 : tc < 1.6 ? 2.15 : -2.15;
-    top.position.set(snap, 1.96, 0);
-    top.rotation.y = t * 2.2;
+    const tc = t % 3.0;
+    const snap = tc < 0.62 ? startX : tc < 1.62 ? endX : startX;
+    snapCube.position.set(snap, 1.76, 0);
+    snapCube.rotation.y = t * 1.6;
 
-    const x = bottomPos(tc);
-    bottom.position.set(x, 0.42, 0);
-    bottom.rotation.y = t * 2.2;
+    const x = smoothPos(tc);
+    smoothCube.position.set(x, 0.46, 0);
+    smoothCube.rotation.y = t * 1.6;
 
     pips.forEach((pip, i) => {
-      const px = bottomPos((t - i * 0.045) % 3.2);
-      pip.position.set(px, 0.05, 0.5);
-      pip.scale.setScalar(1 - i / 18);
-      (pip.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - i / 16);
+      const px = smoothPos(Math.max(0, tc - i * 0.05));
+      pip.position.set(px, 0.1, 0.32);
+      (pip.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - i / 10);
+      pip.scale.setScalar(1.15 - i / 9);
     });
   };
 
@@ -553,155 +472,148 @@ function acceleration(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 18 Hit stop                                                         */
+/* 19 Hit stop                                                         */
 /* ------------------------------------------------------------------ */
 function hitStop(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.25 } });
-  ground(scene);
-  grid(scene, { size: 16, divisions: 16, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  laneBar(scene, 0, 0.02, 5.6, 0.05);
 
   const attacker = character();
-  attacker.position.set(-1.55, 0.02, 0);
+  attacker.position.set(-2.0, 0.02, 0);
   scene.add(attacker);
-  const defender = character(C.surface);
-  defender.position.set(1.1, 0.02, -0.25);
+  const defender = character(C.surfaceDeep);
+  defender.position.set(-0.25, 0.02, -0.15);
   scene.add(defender);
 
   const pivot = new THREE.Group();
-  pivot.position.set(-1.55, 1.15, 0.25);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.09, 0.11), mat(C.ink));
-  blade.position.x = 0.75;
+  pivot.position.set(-2.0, 0.72, 0.2);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.055, 0.07), mat(C.ink));
+  blade.position.x = 0.81;
   pivot.add(blade);
-  const bladeLine = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.04), mat(C.accent, { basic: true }));
-  bladeLine.position.set(0.75, 0.06, 0);
-  pivot.add(bladeLine);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.1), mat(C.secondary));
+  guard.position.x = 0.04;
+  pivot.add(guard);
   scene.add(pivot);
 
-  const sparks = new THREE.Points(
-    new THREE.BufferGeometry().setFromPoints(
-      Array.from({ length: 30 }, () => new THREE.Vector3(0.95, 1.4, 0.3))
-    ),
-    new THREE.PointsMaterial({ color: C.accent, size: 0.1, transparent: true, opacity: 0.95 })
-  );
-  scene.add(sparks);
+  const sparks = Array.from({ length: 14 }, () => {
+    const spark = sphere(0.038, C.accent);
+    scene.add(spark);
+    return spark;
+  });
 
-  const timeline = new THREE.Group();
-  timeline.add(new THREE.Mesh(new THREE.PlaneGeometry(4.3, 0.14), mat(C.surfaceDeep, { basic: true })));
-  const fill = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 0.14), mat(C.ink, { basic: true, opacity: 0.7 }));
-  fill.position.z = 0.002;
-  timeline.add(fill);
-  const freeze = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), mat(C.accent, { basic: true }));
-  freeze.position.set(0.05, 0, 0.003);
-  timeline.add(freeze);
-  timeline.position.set(0, 0.12, 1.5);
-  scene.add(timeline);
+  // a pause glyph: the frame literally stops at contact
+  const pauseBars = [0, 1].map((i) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.32, 0.03), mat(C.accent, { basic: true }));
+    bar.position.set(-0.24 + i * 0.16, 2.25, 0.2);
+    bar.visible = false;
+    scene.add(bar);
+    return bar;
+  });
 
-  const spawn = new THREE.Vector3(0.95, 1.4, 0.3);
+  const spawn = new THREE.Vector3(-0.4, 1.15, 0.18);
 
   const update = (t: number) => {
-    const cycle = 3.4;
+    const cycle = 3.6;
     const tc = t % cycle;
-    const contact = 0.86;
-    const freezeTime = 0.12;
-    const swingStart = 0.5;
-    const swingEnd = contact + 0.45;
+    const contact = 0.95;
+    const freeze = 0.14;
+    const swingStart = 0.55;
+    const swingEnd = contact + 0.4;
 
-    let angle = -1.2;
-    if (tc > swingStart) {
-      const progress = clamp((tc - swingStart) / (swingEnd - swingStart));
-      angle = -1.2 + progress * 2.6;
-    }
-    if (tc > contact && tc < contact + freezeTime) {
-      angle = -1.2 + clamp((contact - swingStart) / (swingEnd - swingStart)) * 2.6;
-    }
+    const swingAngle = (time: number) => -0.55 + clamp((time - swingStart) / (swingEnd - swingStart)) * 0.85;
+    let angle = -0.55;
+    if (tc > swingStart) angle = swingAngle(Math.min(tc, contact));
+    if (tc > contact + freeze) angle = swingAngle(tc);
     pivot.rotation.z = angle;
 
-    const afterFreeze = clamp((tc - contact - freezeTime) / 0.35);
-    defender.position.x = 1.1 + (tc > contact + freezeTime ? easeOutBack(afterFreeze) * 0.5 : 0);
-    defender.rotation.z = tc > contact && tc < contact + freezeTime ? 0.14 : 0;
-    attacker.rotation.z = tc > contact && tc < contact + freezeTime ? 0.07 : 0;
+    const after = clamp((tc - contact - freeze) / 0.45);
+    defender.position.x = -0.25 + (tc > contact ? easeOutBack(after) * 0.4 : 0);
+    defender.rotation.z = tc > contact && tc < contact + freeze ? 0.18 : 0;
+    attacker.rotation.z = tc > contact && tc < contact + freeze ? 0.06 : 0;
 
-    const attr = sparks.geometry.getAttribute("position") as THREE.BufferAttribute;
     const since = tc > contact ? tc - contact : 0;
-    for (let i = 0; i < attr.count; i += 1) {
-      const vx = -0.5 + hash(i * 3) * 1.9;
-      const vy = 0.7 + hash(i * 11) * 1.6;
-      attr.setXYZ(
-        i,
-        spawn.x + vx * since * (0.5 + hash(i * 5) * 0.7),
-        spawn.y + vy * since - 4.4 * since * since,
-        spawn.z + (hash(i * 7) - 0.5) * 0.7
+    sparks.forEach((spark, i) => {
+      const vx = -0.6 + hash(i * 3) * 1.7;
+      const vy = 0.6 + hash(i * 11) * 1.5;
+      spark.position.set(
+        spawn.x + vx * since * (0.65 + hash(i * 5) * 0.6),
+        spawn.y + vy * since - 4.0 * since * since,
+        spawn.z + (hash(i * 7) - 0.5) * 0.5
       );
-    }
-    attr.needsUpdate = true;
-    sparks.visible = tc > contact;
+      spark.visible = tc > contact && spark.position.y > -0.1;
+    });
 
-    fill.scale.x = clamp(tc / cycle);
-    fill.position.x = -2.15 * (1 - clamp(tc / cycle));
-    freeze.visible = tc > contact;
+    const frozen = tc > contact && tc < contact + freeze;
+    pauseBars.forEach((bar) => {
+      bar.visible = frozen;
+    });
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 19 Invincibility frames                                             */
+/* 20 Invincibility frames                                             */
 /* ------------------------------------------------------------------ */
 function invincibility(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 4.8, h: 3.0, y: 1.3 } });
-  ground(scene);
-  grid(scene, { size: 16, divisions: 16, opacity: 0.3 });
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
+  laneBar(scene, 0, 0.02, 5.4, 0.05);
 
   const hero = character();
-  hero.position.set(-0.6, 0.02, 0);
+  hero.position.set(-1.0, 0.02, 0);
   scene.add(hero);
+
   const shell = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, 1.3, 0.55)),
-    lineMat(C.accent, 0.0)
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.52, 1.16, 0.46)),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0, toneMapped: false })
   );
-  shell.position.copy(hero.position);
   scene.add(shell);
 
-  const bolts = [0, 1, 2].map(() => {
-    const bolt = sphere(0.17, C.accent);
+  const bolts = [0, 1].map(() => {
+    const bolt = sphere(0.14, C.ink);
     scene.add(bolt);
     return bolt;
   });
 
-  const healthBack = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.22), mat(C.surface, { basic: true }));
-  healthBack.position.set(0, 2.6, 0);
-  scene.add(healthBack);
-  const healthFill = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.14), mat(C.ink, { basic: true }));
-  healthFill.position.set(0, 2.6, 0.01);
-  scene.add(healthFill);
+  const pips = [0, 1, 2].map((i) => {
+    const pip = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.1), mat(C.ink, { basic: true, own: true }));
+    pip.position.set(-2.45 + i * 0.4, 2.55, 0);
+    scene.add(pip);
+    return pip;
+  });
 
   const update = (t: number) => {
     const cycle = 3.6;
     const tc = t % cycle;
-    const hitAt = 1.1;
-    const speed = 4.6;
+    const hitAt = 1.15;
+    const speed = 4.2;
 
     bolts.forEach((bolt, i) => {
-      const travel = ((tc - i * 0.5) * speed) % 10;
-      bolt.position.set(3.6 - Math.max(0, travel), 0.75 + i * 0.42, 0.2);
-      bolt.visible = tc - i * 0.5 > -0.2 && bolt.position.x > -3.9;
+      const travel = ((tc - i * 0.55) * speed) % 12;
+      bolt.position.set(3.0 - Math.max(0, travel), 0.7 + i * 0.3, 0.15);
+      bolt.visible = tc - i * 0.55 > -0.3 && bolt.position.x > -3.1;
     });
 
     const damaged = tc > hitAt;
     const since = tc - hitAt;
     const invincible = damaged && since < 1.0;
-    const knock = damaged ? Math.min(1, since / 0.14) * 0.55 : 0;
-    hero.position.set(-0.6 + knock, 0.02, 0);
-    hero.rotation.z = damaged && since < 0.2 ? -0.3 : 0;
+    const knock = damaged ? Math.min(1, since / 0.15) * 0.35 : 0;
+
+    hero.position.set(-1.0 + knock, 0.02, 0);
+    hero.rotation.z = damaged && since < 0.25 ? -0.22 : 0;
     hero.visible = !invincible || Math.floor(since * 9) % 2 === 0;
-    shell.position.set(-0.6 + knock, 0.02, 0);
-    (shell.material as THREE.LineBasicMaterial).opacity = invincible ? 0.55 : 0;
+
+    shell.position.set(-1.0 + knock, 0.02, 0);
+    (shell.material as THREE.LineBasicMaterial).opacity = invincible ? 0.65 : 0;
     shell.visible = invincible;
 
-    const health = damaged ? 0.6 : 1;
-    healthFill.scale.x = health;
-    healthFill.position.x = -1.25 * (1 - health);
-    healthFill.material = mat(damaged ? C.accent : C.ink, { basic: true });
+    pips.forEach((pip, i) => {
+      const lost = damaged && i === 2;
+      pip.position.x = -2.45 + i * 0.4;
+      pip.scale.x = lost ? 0.5 : 1;
+      (pip.material as THREE.MeshBasicMaterial).color.setHex(lost ? C.accent : C.ink);
+      (pip.material as THREE.MeshBasicMaterial).opacity = lost ? 0.55 : 1;
+    });
   };
 
   return createDemo(scene, camera, update);

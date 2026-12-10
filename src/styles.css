@@ -67,17 +67,23 @@ button {
   padding: 0 clamp(16px, 4vw, 40px);
 }
 
-/* ---------- shared WebGL layer ---------- */
+/* ---------- card stage canvas ---------- */
 
-.gl-layer {
-  position: fixed;
-  top: 0;
-  left: 0;
+.card-stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--paper);
+  overflow: hidden;
+  contain: paint;
+}
+
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  z-index: 10;
-  pointer-events: none;
-  display: block;
+  background: var(--paper);
 }
 
 /* ---------- header ---------- */
@@ -215,21 +221,6 @@ button {
   will-change: transform;
 }
 
-.thumb-wrap {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  background: var(--paper);
-  overflow: hidden;
-}
-
-.thumb {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--paper);
-}
-
 .card-body {
   display: flex;
   flex-direction: column;
@@ -344,6 +335,7 @@ button {
   display: block;
   width: 100%;
   height: 100%;
+  background: var(--paper);
 }
 
 .lb-hud {

@@ -3,143 +3,138 @@ import type { Demo } from "./host";
 import {
   C,
   createDemo,
-  ground,
   hash,
-  lineMat,
   mat,
   polyline,
   ring,
+  slab,
+  sphere,
   studio,
-  wireBox
+  axo
 } from "./stage";
 
 /* ------------------------------------------------------------------ */
-/* 29 Frame budget                                                     */
+/* 30 Frame budget                                                     */
 /* ------------------------------------------------------------------ */
 function frameBudget(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 1.25 } });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
 
-  const rows = 10;
+  const rows = 6;
   const scale = 0.3;
-  const startX = -3.6;
-  const barHeight = 0.24;
-  const gap = 0.09;
-
-  const groups: THREE.Group[] = [];
-  for (let i = 0; i < rows; i += 1) {
-    const row = new THREE.Group();
-    row.position.set(startX, 2.6 - i * (barHeight + gap), 0);
-    scene.add(row);
-    groups.push(row);
-  }
+  const startX = -2.6;
+  const barHeight = 0.26;
+  const gap = 0.24;
+  const budgetMs = 16.7;
 
   const budgetLine = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, rows * (barHeight + gap) + 0.12, 0.06),
+    new THREE.BoxGeometry(0.035, rows * (barHeight + gap) + 0.1, 0.1),
     mat(C.accent, { basic: true })
   );
-  budgetLine.position.set(startX + 16.67 * scale, 1.35, 0.05);
+  budgetLine.position.set(startX + budgetMs * scale, 1.35, 0.05);
   scene.add(budgetLine);
 
-  const segments = [C.tertiary, C.secondary, C.ink, C.surfaceDeep];
-  const widths = [0.2, 0.2, 0.3, 0.3];
+  const segments = [C.secondary, C.ink, C.surfaceDeep];
+  const widths = [0.34, 0.36, 0.3];
+  const bars: { meshes: THREE.Mesh[]; row: THREE.Group }[] = [];
+
+  for (let i = 0; i < rows; i += 1) {
+    const row = new THREE.Group();
+    row.position.set(startX, 2.2 - i * (barHeight + gap), 0);
+    scene.add(row);
+    const meshes = segments.map((color) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, barHeight, 0.16), mat(color, { basic: true }));
+      row.add(mesh);
+      return mesh;
+    });
+    bars.push({ meshes, row });
+  }
 
   const update = (t: number) => {
     const frameIndex = Math.floor(t * 4);
-    for (let i = 0; i < rows; i += 1) {
-      const row = groups[i];
-      while (row.children.length) {
-        const child = row.children.pop() as THREE.Mesh;
-        child.geometry.dispose();
-      }
+    bars.forEach((bar, i) => {
       const frame = frameIndex - (rows - 1 - i);
-      if (frame < 0) continue;
-      const spike = hash(frame * 0.37) > 0.8;
-      const total = spike ? 22 : 11.5 + hash(frame * 1.7) * 4;
-      let offset = 0;
-      for (let s = 0; s < 4; s += 1) {
-        const duration = total * (widths[s] + (spike && s === 2 ? 0.1 : 0)) * 1.03;
-        const width = duration * scale;
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, barHeight, 0.16), mat(segments[s], { basic: true }));
-        mesh.position.x = offset + width / 2;
-        row.add(mesh);
-        offset += width;
+      if (frame < 0) {
+        bar.row.visible = false;
+        return;
       }
-    }
+      bar.row.visible = true;
+      const spike = hash(frame * 0.37) > 0.82;
+      const total = spike ? 18.2 : 11.4 + hash(frame * 1.7) * 3.6;
+      let offset = 0;
+      bar.meshes.forEach((mesh, s) => {
+        const weight = widths[s] + (spike && s === 1 ? 0.08 : 0);
+        const width = total * weight * scale;
+        mesh.scale.x = width;
+        mesh.position.x = offset + width / 2;
+        offset += width;
+      });
+      bar.row.position.y = 2.2 - i * (barHeight + gap);
+    });
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 30 Draw calls                                                       */
+/* 31 Draw calls                                                       */
 /* ------------------------------------------------------------------ */
 function drawCalls(): Demo {
-  const { scene, camera } = studio({ pos: [0, 2.4, 6.9], look: [0, 0.4, 0], fov: 30 });
-  ground(scene);
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [3.4, 3.5, 6.2], look: [0, 0.35, 0] });
+  slab(scene, { w: 5.3, d: 3.2, r: 0.45, color: C.surface });
 
-  const gridSize = 8;
+  const size = 5;
   const spacing = 0.42;
-  const geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+  const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
 
   const left = new THREE.Group();
-  const leftMeshes: THREE.Mesh[] = [];
-  for (let x = 0; x < gridSize; x += 1) {
-    for (let z = 0; z < gridSize; z += 1) {
+  for (let x = 0; x < size; x += 1) {
+    for (let z = 0; z < size; z += 1) {
       const mesh = new THREE.Mesh(geo, mat(C.surfaceDeep));
-      mesh.position.set((x - gridSize / 2) * spacing, 0.16, (z - gridSize / 2) * spacing);
+      mesh.position.set((x - (size - 1) / 2) * spacing, 0.13, (z - (size - 1) / 2) * spacing);
       left.add(mesh);
-      leftMeshes.push(mesh);
     }
   }
-  left.position.set(-2.3, 0, 0.2);
+  left.position.set(-1.75, 0, 0);
   scene.add(left);
 
-  const instanced = new THREE.InstancedMesh(geo, mat(C.surfaceDeep), gridSize * gridSize);
+  const instanced = new THREE.InstancedMesh(geo, mat(C.surfaceDeep), size * size);
   const dummy = new THREE.Object3D();
-  for (let x = 0; x < gridSize; x += 1) {
-    for (let z = 0; z < gridSize; z += 1) {
-      dummy.position.set((x - gridSize / 2) * spacing, 0.16, (z - gridSize / 2) * spacing);
+  for (let x = 0; x < size; x += 1) {
+    for (let z = 0; z < size; z += 1) {
+      dummy.position.set((x - (size - 1) / 2) * spacing, 0.13, (z - (size - 1) / 2) * spacing);
       dummy.updateMatrix();
-      instanced.setMatrixAt(z * gridSize + x, dummy.matrix);
+      instanced.setMatrixAt(z * size + x, dummy.matrix);
     }
   }
   instanced.instanceMatrix.needsUpdate = true;
-  instanced.position.set(2.3, 0, 0.2);
+  instanced.position.set(1.75, 0, 0);
   scene.add(instanced);
 
-  const divider = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 4.2), mat(C.light, { basic: true }));
-  divider.position.set(0, 0.01, 0.2);
+  const batchBox = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.95, 0.02, 1.95)),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.9, toneMapped: false })
+  );
+  batchBox.position.set(1.75, 0.02, 0);
+  scene.add(batchBox);
+
+  const divider = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 2.1), mat(C.surfaceDeep, { basic: true }));
+  divider.position.set(0, 0.01, 0);
   scene.add(divider);
 
-  const pipGroup = (x: number, count: number, color: number) => {
-    for (let i = 0; i < count; i += 1) {
-      const pip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), mat(color, { basic: true }));
-      pip.position.set(x - 1.5 + (i % 24) * 0.13, 0.05, 2.1 + Math.floor(i / 24) * 0.12);
-      scene.add(pip);
-    }
-  };
-  pipGroup(-2.3, 24, C.secondary);
-  pipGroup(2.3, 1, C.accent);
-
   const update = (t: number) => {
-    leftMeshes.forEach((mesh, i) => {
-      const x = i % gridSize;
-      const z = Math.floor(i / gridSize);
-      mesh.position.y = 0.31 + Math.sin(t * 1.6 - (x + z) * 0.3) * 0.1;
-      mesh.rotation.y = t * 0.4;
+    left.children.forEach((child, i) => {
+      const mesh = child as THREE.Mesh;
+      const x = i % size;
+      const z = Math.floor(i / size);
+      mesh.position.y = 0.13 + Math.sin(t * 1.5 - (x + z) * 0.34) * 0.07;
+      mesh.position.x = (x - (size - 1) / 2) * spacing;
+      mesh.position.z = (z - (size - 1) / 2) * spacing;
     });
-    for (let x = 0; x < gridSize; x += 1) {
-      for (let z = 0; z < gridSize; z += 1) {
-        dummy.position.set(
-          (x - gridSize / 2) * spacing,
-          0.31 + Math.sin(t * 1.6 - (x + z) * 0.3) * 0.1,
-          (z - gridSize / 2) * spacing
-        );
-        dummy.rotation.y = t * 0.4;
+    for (let x = 0; x < size; x += 1) {
+      for (let z = 0; z < size; z += 1) {
+        dummy.position.set((x - (size - 1) / 2) * spacing, 0.13 + Math.sin(t * 1.5 - (x + z) * 0.34) * 0.07, (z - (size - 1) / 2) * spacing);
         dummy.updateMatrix();
-        instanced.setMatrixAt(z * gridSize + x, dummy.matrix);
+        instanced.setMatrixAt(z * size + x, dummy.matrix);
       }
     }
     instanced.instanceMatrix.needsUpdate = true;
@@ -149,95 +144,98 @@ function drawCalls(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 31 Spatial partitioning                                             */
+/* 32 Spatial partitioning                                             */
 /* ------------------------------------------------------------------ */
 function spatialPartitioning(): Demo {
-  const { scene, camera } = studio({ pos: [0, 6.2, 3.0], look: [0, 0, 0], fov: 32 });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0 } });
+  camera.position.set(0, 9, 0.001);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
 
-  const cols = 5;
+  slab(scene, { w: 5.4, d: 3.6, r: 0.45, shadow: false, color: C.surface });
+
+  const cols = 4;
   const rows = 3;
-  const cellW = 1.1;
+  const cellW = 1.15;
   const cellD = 1.0;
   const originX = (-(cols - 1) * cellW) / 2;
   const originZ = (-(rows - 1) * cellD) / 2;
 
-  const cellOutlines: THREE.LineSegments[] = [];
+  const outlines: THREE.LineSegments[] = [];
   for (let x = 0; x < cols; x += 1) {
     for (let z = 0; z < rows; z += 1) {
       const outline = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.PlaneGeometry(cellW, cellD)),
-        lineMat(C.light, 0.9)
+        new THREE.LineBasicMaterial({ color: C.surfaceDeep, transparent: true, opacity: 0.9, toneMapped: false })
       );
       outline.rotation.x = -Math.PI / 2;
-      outline.position.set(originX + x * cellW, 0.012, originZ + z * cellD);
+      outline.position.set(originX + x * cellW, 0.01, originZ + z * cellD);
       scene.add(outline);
-      cellOutlines.push(outline);
+      outlines.push(outline);
     }
   }
 
-  const count = 18;
+  const count = 9;
   const dots: THREE.Mesh[] = [];
+  const positions: THREE.Vector3[] = [];
   for (let i = 0; i < count; i += 1) {
-    const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), mat(C.ink));
+    const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 18), mat(C.ink));
     scene.add(dot);
     dots.push(dot);
+    positions.push(new THREE.Vector3());
   }
 
-  const pairLine = new THREE.LineSegments(new THREE.BufferGeometry(), lineMat(C.accent, 0.8));
+  const pairLine = new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(48 * 3), 3)),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.8, toneMapped: false })
+  );
   scene.add(pairLine);
 
-  const positions = dots.map(() => new THREE.Vector3());
+  const cellOf = (x: number, z: number) => {
+    const cx = Math.round((x - originX) / cellW);
+    const cz = Math.round((z - originZ) / cellD);
+    if (cx < 0 || cz < 0 || cx >= cols || cz >= rows) return -1;
+    return cz * cols + cx;
+  };
 
   const update = (t: number) => {
-    const pairs: number[] = [];
-    const cellsWithPairs = new Set<number>();
+    const activeCells = new Set<number>();
 
     dots.forEach((dot, i) => {
-      const speed = 0.35 + hash(i * 5.1) * 0.35;
+      const speed = 0.3 + hash(i * 5.1) * 0.3;
       const phase = hash(i * 7.7) * Math.PI * 2;
-      const baseX = originX + ((i * 2.7) % cols) * cellW;
-      const baseZ = originZ + (Math.floor(i / cols) % rows) * cellD;
-      const x = baseX + Math.sin(t * speed + phase) * cellW * 0.3;
+      const home = cellOf(originX + ((i * 1.7) % cols) * cellW, originZ + (Math.floor(i / cols) % rows) * cellD);
+      const baseX = originX + (home % cols) * cellW;
+      const baseZ = originZ + (Math.floor(home / cols) % rows) * cellD;
+      const x = baseX + Math.sin(t * speed + phase) * cellW * 0.26;
       const z = baseZ + Math.cos(t * speed * 0.9 + phase) * cellD * 0.26;
-      dot.position.set(x, 0.06, z);
+      dot.position.set(x, 0.05, z);
       positions[i].set(x, 0, z);
-      dot.rotation.y = t * 0.6;
     });
 
+    let cursor = 0;
     for (let i = 0; i < count; i += 1) {
       for (let j = i + 1; j < count; j += 1) {
-        if (positions[i].distanceTo(positions[j]) < 0.62) {
-          pairs.push(positions[i].x, 0.05, positions[i].z, positions[j].x, 0.05, positions[j].z);
-          for (const p of [positions[i], positions[j]]) {
-            const cx = Math.round((p.x - originX) / cellW);
-            const cz = Math.round((p.z - originZ) / cellD);
-            if (cx >= 0 && cz >= 0 && cx < cols && cz < rows) cellsWithPairs.add(cz * cols + cx);
-          }
+        if (positions[i].distanceTo(positions[j]) < 0.9 && cursor < 46) {
+          const attr = pairLine.geometry.getAttribute("position") as THREE.BufferAttribute;
+          attr.setXYZ(cursor, positions[i].x, 0.04, positions[i].z);
+          attr.setXYZ(cursor + 1, positions[j].x, 0.04, positions[j].z);
+          cursor += 2;
+          activeCells.add(cellOf(positions[i].x, positions[i].z));
+          activeCells.add(cellOf(positions[j].x, positions[j].z));
         }
       }
     }
-
-    const attr = pairLine.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (!attr || attr.count < pairs.length / 3) {
-      pairLine.geometry.setAttribute(
-        "position",
-        new THREE.BufferAttribute(new Float32Array(Math.max(6, pairs.length + 6)), 3)
-      );
-    }
-    const positionAttr = pairLine.geometry.getAttribute("position") as THREE.BufferAttribute;
-    for (let i = 0; i < pairs.length; i += 3) {
-      positionAttr.setXYZ(i / 3, pairs[i], pairs[i + 1], pairs[i + 2]);
-    }
-    for (let i = pairs.length / 3; i < positionAttr.count; i += 1) positionAttr.setXYZ(i, 0, -99, 0);
-    positionAttr.needsUpdate = true;
+    const attr = pairLine.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = cursor; i < attr.count; i += 1) attr.setXYZ(i, 0, -99, 0);
+    attr.needsUpdate = true;
     pairLine.geometry.computeBoundingSphere();
 
-    cellOutlines.forEach((outline, index) => {
-      const active = cellsWithPairs.has(index);
+    outlines.forEach((outline, index) => {
       const material = outline.material as THREE.LineBasicMaterial;
-      material.color.setHex(active ? C.accent : C.light);
-      material.opacity = active ? 0.85 : 0.6;
+      const active = activeCells.has(index);
+      material.color.setHex(active ? C.accent : C.surfaceDeep);
+      material.opacity = active ? 1 : 0.85;
     });
   };
 
@@ -245,141 +243,102 @@ function spatialPartitioning(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 32 Overdraw                                                         */
+/* 33 Overdraw                                                         */
 /* ------------------------------------------------------------------ */
-function softTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d")!;
-  const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.55, "rgba(255,255,255,0.5)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(canvas);
-}
-
 function overdraw(): Demo {
-  const { scene, camera } = studio({ pos: [2.4, 2.1, 6.2], look: [0, 1.45, 0], fov: 30 });
+  const { scene, camera } = studio({ pos: [2.2, 2.2, 7.4], look: [0, 1.05, 0], fov: 28 });
   scene.background = new THREE.Color(C.bg);
 
-  const texture = softTexture();
   const plates: THREE.Group[] = [];
-  for (let i = 0; i < 7; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     const group = new THREE.Group();
     const material = new THREE.MeshBasicMaterial({
-      map: texture,
-      color: i === 0 ? C.accent : C.secondary,
+      color: C.white,
       transparent: true,
-      opacity: 0.14,
-      depthWrite: false
+      opacity: 0.55,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.9), material);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.75), material);
     group.add(plane);
     const edge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.6, 1.9)),
-      lineMat(i === 0 ? C.accent : C.secondary, 0.25)
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.35, 1.75)),
+      new THREE.LineBasicMaterial({
+        color: i === 4 ? C.accent : C.ink,
+        transparent: true,
+        opacity: i === 4 ? 0.85 : 0.4,
+        toneMapped: false
+      })
     );
     group.add(edge);
-    group.position.set(0, 1.45, -1.65 + i * 0.3);
+    group.position.set((i - 2) * 0.1, 1.15 + (i - 2) * 0.04, -1.3 + i * 0.42);
+    group.rotation.z = (i - 2) * 0.04;
     scene.add(group);
     plates.push(group);
   }
 
-  const pips: THREE.Mesh[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), mat(C.surfaceDeep, { basic: true }));
-    back.position.set(-1.2 + i * 0.26, 0.15, 1.6);
-    back.rotation.x = -Math.PI / 2;
-    scene.add(back);
-    const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), mat(C.accent, { basic: true }));
-    fill.position.z = 0.01;
-    back.add(fill);
-    pips.push(fill);
-  }
-
   const update = (t: number) => {
     plates.forEach((plate, i) => {
-      plate.position.x = Math.sin(t * 0.4 + i * 0.5) * 0.5;
-      plate.position.y = 1.45 + Math.cos(t * 0.33 + i * 0.4) * 0.25;
-      plate.rotation.z = Math.sin(t * 0.22 + i) * 0.08;
-    });
-    const layers = 4 + Math.round(2.5 + Math.sin(t * 0.7) * 2);
-    pips.forEach((pip, i) => {
-      pip.visible = i < layers;
+      plate.position.x = (i - 2) * 0.1 + Math.sin(t * 0.4 + i * 0.5) * 0.18;
+      plate.position.y = 1.15 + (i - 2) * 0.04 + Math.cos(t * 0.33 + i * 0.4) * 0.06;
     });
   };
 
-  return {
-    scene,
-    camera,
-    update,
-    dispose() {
-      texture.dispose();
-      scene.traverse((obj: THREE.Object3D) => {
-        const mesh = obj as THREE.Mesh;
-        mesh.geometry?.dispose();
-        const material = (mesh as unknown as { material?: THREE.Material }).material;
-        material?.dispose();
-      });
-    }
-  };
+  return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 33 Time slicing                                                     */
+/* 34 Time slicing                                                     */
 /* ------------------------------------------------------------------ */
 function timeSlicing(): Demo {
-  const { scene, camera } = studio({ pos: [0, 6.0, 3.2], look: [0, 0, 0], fov: 32 });
-  ground(scene);
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0 } });
+  camera.position.set(0, 8, 0.001);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
 
-  const buckets = 8;
-  const perBucket = 10;
+  slab(scene, { w: 4.8, d: 3.3, r: 0.4, shadow: false, color: C.surface });
+
+  const buckets = 6;
+  const perBucket = 6;
   const dots: THREE.Mesh[] = [];
 
   for (let b = 0; b < buckets; b += 1) {
     for (let i = 0; i < perBucket; i += 1) {
-      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), mat(C.ink));
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 14), mat(C.ink, { basic: true, own: true }));
       scene.add(dot);
       dots.push(dot);
     }
   }
 
-  const highlight = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.56, 3.3),
-    mat(C.accent, { basic: true, opacity: 0.1 })
-  );
+  const highlight = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.6), mat(C.accent, { basic: true, opacity: 0.12 }));
   highlight.rotation.x = -Math.PI / 2;
   scene.add(highlight);
   const highlightEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.56, 3.3)),
-    lineMat(C.accent, 0.6)
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.5, 2.6)),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.7, toneMapped: false })
   );
   highlightEdge.rotation.x = -Math.PI / 2;
-  highlightEdge.position.y = 0.015;
   scene.add(highlightEdge);
 
   const update = (t: number) => {
-    const active = Math.floor(t * 2.2) % buckets;
-    const x = -2.2 + active * 0.63;
+    const active = Math.floor(t * 2) % buckets;
+    const x = -1.9 + active * 0.76;
     highlight.position.set(x, 0.01, 0);
-    highlightEdge.position.x = x;
+    highlightEdge.position.set(x, 0.02, 0);
 
     dots.forEach((dot, i) => {
       const b = Math.floor(i / perBucket);
       const local = i % perBucket;
       const phase = hash(i * 3.1) * Math.PI * 2;
       const isActive = b === active;
-      const radius = 0.14 + hash(i * 5.7) * 0.1;
       dot.position.set(
-        -2.2 + b * 0.63 + Math.sin(t * 1.4 + phase) * radius,
-        0.05,
-        -1.35 + local * 0.3 + Math.cos(t * 0.9 + phase) * radius * 0.3
+        -1.9 + b * 0.76 + Math.sin(t * 1.3 + phase) * 0.08,
+        0.04,
+        -1.1 + local * 0.34 + Math.cos(t * 0.9 + phase) * 0.05
       );
-      dot.material = mat(isActive ? C.accent : C.ink, { basic: true, opacity: isActive ? 1 : 0.55 });
+      (dot.material as THREE.MeshBasicMaterial).color.setHex(isActive ? C.accent : C.ink);
+      (dot.material as THREE.MeshBasicMaterial).opacity = isActive ? 1 : 0.5;
     });
   };
 
@@ -387,7 +346,7 @@ function timeSlicing(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 34 Texture atlas                                                    */
+/* 35 Texture atlas                                                    */
 /* ------------------------------------------------------------------ */
 function makeGlyph(kind: number, size = 96) {
   const canvas = document.createElement("canvas");
@@ -397,31 +356,31 @@ function makeGlyph(kind: number, size = 96) {
   ctx.fillStyle = "#0a0a0a";
   ctx.translate(size / 2, size / 2);
   ctx.beginPath();
-  if (kind === 0) ctx.arc(0, 0, size * 0.32, 0, Math.PI * 2);
-  else if (kind === 1) ctx.rect(-size * 0.27, -size * 0.27, size * 0.54, size * 0.54);
+  if (kind === 0) ctx.arc(0, 0, size * 0.3, 0, Math.PI * 2);
+  else if (kind === 1) ctx.rect(-size * 0.26, -size * 0.26, size * 0.52, size * 0.52);
   else if (kind === 2) {
-    ctx.moveTo(0, -size * 0.33);
-    ctx.lineTo(size * 0.31, size * 0.27);
-    ctx.lineTo(-size * 0.31, size * 0.27);
+    ctx.moveTo(0, -size * 0.31);
+    ctx.lineTo(size * 0.29, size * 0.25);
+    ctx.lineTo(-size * 0.29, size * 0.25);
     ctx.closePath();
   } else if (kind === 3) {
-    ctx.moveTo(0, -size * 0.34);
-    ctx.lineTo(size * 0.3, 0);
-    ctx.lineTo(0, size * 0.34);
-    ctx.lineTo(-size * 0.3, 0);
+    ctx.moveTo(0, -size * 0.32);
+    ctx.lineTo(size * 0.28, 0);
+    ctx.lineTo(0, size * 0.32);
+    ctx.lineTo(-size * 0.28, 0);
     ctx.closePath();
   } else if (kind === 4) {
-    ctx.rect(-size * 0.3, -size * 0.1, size * 0.6, size * 0.2);
-    ctx.rect(-size * 0.1, -size * 0.3, size * 0.2, size * 0.6);
+    ctx.rect(-size * 0.28, -size * 0.09, size * 0.56, size * 0.18);
+    ctx.rect(-size * 0.09, -size * 0.28, size * 0.18, size * 0.56);
   } else {
     for (let i = 0; i < 5; i += 1) {
       const angle = (i / 5) * Math.PI * 2 - Math.PI / 2;
-      const x = Math.cos(angle) * size * 0.33;
-      const y = Math.sin(angle) * size * 0.33;
+      const x = Math.cos(angle) * size * 0.31;
+      const y = Math.sin(angle) * size * 0.31;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
-      const innerAngle = angle + Math.PI / 5;
-      ctx.lineTo(Math.cos(innerAngle) * size * 0.14, Math.sin(innerAngle) * size * 0.14);
+      const inner = angle + Math.PI / 5;
+      ctx.lineTo(Math.cos(inner) * size * 0.13, Math.sin(inner) * size * 0.13);
     }
     ctx.closePath();
   }
@@ -430,12 +389,12 @@ function makeGlyph(kind: number, size = 96) {
 }
 
 function textureAtlas(): Demo {
-  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 1.25 } });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0.95 } });
 
-  const glyphs = [0, 1, 2, 3, 4, 5].map((kind) => new THREE.CanvasTexture(makeGlyph(kind)));
-  glyphs.forEach((texture) => {
+  const glyphs = [0, 1, 2, 3, 4, 5].map((kind) => {
+    const texture = new THREE.CanvasTexture(makeGlyph(kind));
     texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
   });
 
   const atlasCanvas = document.createElement("canvas");
@@ -443,55 +402,55 @@ function textureAtlas(): Demo {
   atlasCanvas.height = 96;
   const ctx = atlasCanvas.getContext("2d")!;
   for (let i = 0; i < 6; i += 1) {
-    ctx.drawImage(makeGlyph(i), i * 96, 0);
+    ctx.strokeStyle = "#dedee5";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(i * 96 + 1, 1, 94, 94);
+    ctx.drawImage(makeGlyph(i, 72), i * 96 + 12, 12);
   }
   const atlas = new THREE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.minFilter = THREE.LinearFilter;
+  atlas.magFilter = THREE.LinearFilter;
+  atlas.generateMipmaps = false;
 
   const leftSprites: THREE.Mesh[] = [];
   const rightSprites: THREE.Mesh[] = [];
+  const y = 1.25;
 
-  for (let i = 0; i < 12; i += 1) {
-    const kind = i % 6;
-    const material = new THREE.MeshBasicMaterial({ map: glyphs[kind], transparent: true });
-    const sprite = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), material);
-    sprite.position.set(-2.7 + (i % 6) * 0.45, 1.95 - Math.floor(i / 6) * 0.82, 0);
+  for (let i = 0; i < 6; i += 1) {
+    const sprite = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.5, 0.5),
+      new THREE.MeshBasicMaterial({ map: glyphs[i], transparent: true, toneMapped: false })
+    );
+    sprite.position.set(-2.5 + i * 0.56, y, 0);
     scene.add(sprite);
     leftSprites.push(sprite);
 
-    const atlasMaterial = new THREE.MeshBasicMaterial({ map: atlas.clone(), transparent: true });
-    atlasMaterial.map!.repeat.set(1 / 6, 1);
-    atlasMaterial.map!.offset.set(kind / 6, 0);
-    atlasMaterial.map!.needsUpdate = true;
-    const atlasSprite = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), atlasMaterial);
-    atlasSprite.position.set(0.45 + (i % 6) * 0.45, 1.95 - Math.floor(i / 6) * 0.82, 0);
+    const map = atlas.clone();
+    map.needsUpdate = true;
+    map.repeat.set(1 / 6, 1);
+    map.offset.set(i / 6, 0);
+    const atlasSprite = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.5, 0.5),
+      new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false })
+    );
+    atlasSprite.position.set(0.3 + i * 0.56, y, 0);
     scene.add(atlasSprite);
     rightSprites.push(atlasSprite);
   }
 
-  const divider = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.0, 0.02), mat(C.light, { basic: true }));
-  divider.position.set(0.0, 1.55, -0.02);
+  const divider = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.2, 0.02), mat(C.surfaceDeep, { basic: true }));
+  divider.position.set(-0.05, 0.95, -0.01);
   scene.add(divider);
 
-  const pipRow = (x: number, count: number, color: number) => {
-    for (let i = 0; i < count; i += 1) {
-      const pip = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.13), mat(color, { basic: true }));
-      pip.position.set(x + i * 0.18, 0.45, 0.1);
-      scene.add(pip);
-    }
-  };
-  pipRow(-1.4, 6, C.secondary);
-  pipRow(1.7, 1, C.accent);
+  const underline = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.02, 0.02), mat(C.accent, { basic: true }));
+  underline.position.set(1.7, 0.3, 0);
+  scene.add(underline);
 
   const update = (t: number) => {
-    leftSprites.forEach((sprite, i) => {
-      sprite.position.y = 1.95 - Math.floor(i / 6) * 0.82 + Math.sin(t * 1.3 + i) * 0.04;
-      sprite.rotation.z = Math.sin(t * 0.7 + i) * 0.05;
-    });
-    rightSprites.forEach((sprite, i) => {
-      sprite.position.y = 1.95 - Math.floor(i / 6) * 0.82 + Math.sin(t * 1.3 + i) * 0.04;
-      sprite.rotation.z = Math.sin(t * 0.7 + i) * 0.05;
+    [...leftSprites, ...rightSprites].forEach((sprite, i) => {
+      sprite.position.y = y + Math.sin(t * 1.2 + i) * 0.03;
+      sprite.rotation.z = Math.sin(t * 0.7 + i) * 0.03;
     });
   };
 
@@ -502,70 +461,69 @@ function textureAtlas(): Demo {
     dispose() {
       glyphs.forEach((texture) => texture.dispose());
       atlas.dispose();
-      scene.traverse((obj: THREE.Object3D) => {
+      scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         mesh.geometry?.dispose();
-        const material = (mesh as unknown as { material?: THREE.MeshBasicMaterial }).material;
-        if (material) {
-          material.map?.dispose();
-          material.dispose();
-        }
       });
     }
   };
 }
 
 /* ------------------------------------------------------------------ */
-/* 35 Chunk streaming                                                  */
+/* 36 Chunk streaming                                                  */
 /* ------------------------------------------------------------------ */
 function chunkStreaming(): Demo {
-  const { scene, camera } = studio({ pos: [0, 6.6, 2.8], look: [0, 0, 0], fov: 32 });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = studio({ ortho: { w: 6.4, h: 4, y: 0 } });
+  camera.position.set(0, 8, 0.001);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
 
-  const cols = 7;
-  const rows = 5;
-  const cell = 0.8;
+  slab(scene, { w: 4.7, d: 3.7, r: 0.45, shadow: false, color: C.surface });
+
+  const cols = 5;
+  const rows = 4;
+  const cell = 0.72;
   const originX = (-(cols - 1) * cell) / 2;
   const originZ = (-(rows - 1) * cell) / 2;
 
   const chunks: { mesh: THREE.Mesh; edge: THREE.LineSegments; x: number; z: number }[] = [];
   for (let x = 0; x < cols; x += 1) {
     for (let z = 0; z < rows; z += 1) {
+      const geo = new THREE.BoxGeometry(cell * 0.92, 0.05, cell * 0.92);
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(cell * 0.94, 0.06, cell * 0.94),
-        mat(C.white, { basic: true })
+        geo,
+        new THREE.MeshBasicMaterial({ color: C.surfaceDeep, toneMapped: false, transparent: true, opacity: 0.9 })
       );
       mesh.position.set(originX + x * cell, 0.02, originZ + z * cell);
       scene.add(mesh);
       const edge = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.PlaneGeometry(cell * 0.94, cell * 0.94)),
-        lineMat(C.light, 0.7)
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color: C.surfaceDeep, transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false })
       );
-      edge.rotation.x = -Math.PI / 2;
-      edge.position.set(mesh.position.x, 0.052, mesh.position.z);
+      edge.position.copy(mesh.position);
       scene.add(edge);
       chunks.push({ mesh, edge, x, z });
     }
   }
 
-  const player = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.24, 20), mat(C.accent));
-  player.position.y = 0.16;
+  const player = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.18, 20), mat(C.accent));
+  player.position.y = 0.14;
   scene.add(player);
 
-  const loadRing = ring(1.95, C.accent, 0.5);
+  const loadRing = ring(1.25, C.accent, 0.55);
   loadRing.position.y = 0.06;
   scene.add(loadRing);
   const unloadRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.7, 2.75, 64),
-    mat(C.secondary, { basic: true, opacity: 0.45 })
+    new THREE.RingGeometry(1.75, 1.79, 64),
+    new THREE.MeshBasicMaterial({ color: C.secondary, transparent: true, opacity: 0.4, toneMapped: false })
   );
   unloadRing.rotation.x = -Math.PI / 2;
   unloadRing.position.y = 0.06;
   scene.add(unloadRing);
 
   const update = (t: number) => {
-    const px = Math.sin(t * 0.5) * 1.9;
-    const pz = Math.sin(t * 0.19) * 0.5;
+    const px = Math.sin(t * 0.5) * 1.25;
+    const pz = Math.sin(t * 0.21) * 0.55;
     player.position.x = px;
     player.position.z = pz;
     player.rotation.y = t;
@@ -576,10 +534,15 @@ function chunkStreaming(): Demo {
 
     for (const chunk of chunks) {
       const distance = Math.hypot(chunk.mesh.position.x - px, chunk.mesh.position.z - pz);
-      const loaded = distance < 1.95;
-      chunk.mesh.visible = loaded;
-      chunk.edge.visible = distance < 2.7;
-      (chunk.edge.material as THREE.LineBasicMaterial).opacity = loaded ? 0.65 : 0.3;
+      const loaded = distance < 1.25;
+      const meshMaterial = chunk.mesh.material as THREE.MeshBasicMaterial;
+      meshMaterial.color.setHex(loaded ? C.white : C.surfaceDeep);
+      meshMaterial.opacity = loaded ? 1 : 0.75;
+      meshMaterial.transparent = !loaded;
+      chunk.mesh.visible = distance < 1.8;
+      chunk.edge.visible = distance < 1.8;
+      (chunk.edge.material as THREE.LineBasicMaterial).color.setHex(loaded ? C.ink : C.surfaceDeep);
+      (chunk.edge.material as THREE.LineBasicMaterial).opacity = loaded ? 0.32 : 0.5;
     }
   };
 
@@ -590,15 +553,14 @@ function chunkStreaming(): Demo {
 /* GPGPU ping-pong                                                     */
 /* ------------------------------------------------------------------ */
 function gpgpuPingPong(): Demo {
-  const { scene, camera } = studio({ pos: [0, 1.9, 7.0], look: [0, 1.15, 0], fov: 30 });
+  const { scene, camera } = studio({ pos: [0, 1.7, 8.2], look: [0, 1.2, 0], fov: 26 });
   scene.background = new THREE.Color(C.bg);
-  ground(scene, { y: -0.02, color: C.bg });
 
-  const panelGeometry = new THREE.PlaneGeometry(1.85, 1.25);
+  const panelGeometry = new THREE.PlaneGeometry(1.9, 1.3);
   const makePanel = (x: number) => {
     const uniforms = {
-      uTime: { value: 0 },
       uActive: { value: 0 },
+      uHead: { value: new THREE.Vector2(0.5, 0.5) },
       uPaper: { value: new THREE.Color(C.white) },
       uInk: { value: new THREE.Color(C.ink) },
       uAccent: { value: new THREE.Color(C.accent) }
@@ -614,109 +576,79 @@ function gpgpuPingPong(): Demo {
       `,
       fragmentShader: /* glsl */ `
         uniform float uActive;
+        uniform vec2 uHead;
         uniform vec3 uPaper;
         uniform vec3 uInk;
         uniform vec3 uAccent;
         varying vec2 vUv;
         void main() {
-          vec2 g = fract(vUv * vec2(14.0, 9.0));
+          vec2 g = fract(vUv * vec2(12.0, 8.0));
           float d = length(g - 0.5);
-          float dot = smoothstep(0.32, 0.18, d);
-          vec3 color = mix(uPaper, uInk, dot * 0.45);
-          color = mix(color, uAccent, dot * uActive * 0.9);
+          float dot = smoothstep(0.30, 0.16, d);
+          vec3 color = mix(uPaper, uInk, dot * 0.35);
+          // only the write head is accent: one small unlit cell
+          float head = smoothstep(0.075, 0.035, length((vUv - uHead) * vec2(1.6, 1.0)));
+          color = mix(color, uAccent, head * uActive);
           gl_FragColor = vec4(color, 1.0);
         }
       `
     });
     const panel = new THREE.Mesh(panelGeometry, material);
-    panel.position.set(x, 1.6, -0.1);
+    panel.position.set(x, 1.55, 0);
     scene.add(panel);
     const frame = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.91, 1.31)),
-      lineMat(C.ink, 0.22)
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.96, 1.36)),
+      new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.3, toneMapped: false })
     );
-    frame.position.copy(panel.position);
-    frame.position.z += 0.006;
+    frame.position.set(x, 1.55, 0.005);
     scene.add(frame);
     const activeFrame = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.98, 1.38)),
-      lineMat(C.accent, 0.95)
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.02, 1.42)),
+      new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.9, toneMapped: false })
     );
-    activeFrame.position.copy(panel.position);
-    activeFrame.position.z += 0.01;
+    activeFrame.position.set(x, 1.55, 0.01);
     scene.add(activeFrame);
-    return { panel, uniforms, frame, activeFrame };
+    return { uniforms, activeFrame };
   };
 
   const a = makePanel(-1.35);
   const b = makePanel(1.35);
 
   const forwardCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.35, 1.85, 0.1),
-    new THREE.Vector3(0, 2.3, 0.2),
-    new THREE.Vector3(0.35, 1.85, 0.1)
+    new THREE.Vector3(-0.32, 1.88, 0.1),
+    new THREE.Vector3(0, 2.25, 0.2),
+    new THREE.Vector3(0.32, 1.88, 0.1)
   ]);
-  scene.add(polyline(forwardCurve.getPoints(24), C.light, 0.9));
+  scene.add(polyline(forwardCurve.getPoints(20), C.tertiary, 0.9));
   const backCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.35, 1.25, 0.1),
-    new THREE.Vector3(0, 0.8, 0.2),
-    new THREE.Vector3(-0.35, 1.25, 0.1)
+    new THREE.Vector3(0.32, 1.22, 0.1),
+    new THREE.Vector3(0, 0.85, 0.2),
+    new THREE.Vector3(-0.32, 1.22, 0.1)
   ]);
-  scene.add(polyline(backCurve.getPoints(24), C.light, 0.9));
+  scene.add(polyline(backCurve.getPoints(20), C.tertiary, 0.9));
 
-  const pulses = Array.from({ length: 4 }, () => {
-    const pulse = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), mat(C.accent, { basic: true }));
+  const pulses = Array.from({ length: 2 }, () => {
+    const pulse = sphere(0.07, C.accent);
     scene.add(pulse);
     return pulse;
   });
 
-  const cols = 24;
-  const rows = 8;
-  const fieldGeometry = new THREE.BufferGeometry();
-  const fieldPositions = new Float32Array(cols * rows * 3);
-  fieldGeometry.setAttribute("position", new THREE.BufferAttribute(fieldPositions, 3));
-  const field = new THREE.Points(
-    fieldGeometry,
-    new THREE.PointsMaterial({ color: C.ink, size: 0.07, transparent: true, opacity: 0.65 })
-  );
-  scene.add(field);
-
   const update = (t: number) => {
-    const step = Math.floor(t * 3) % 2;
-    a.uniforms.uTime.value = t;
-    b.uniforms.uTime.value = t;
+    const step = Math.floor(t * 2.4) % 2;
     a.uniforms.uActive.value = step === 0 ? 1 : 0;
     b.uniforms.uActive.value = step === 1 ? 1 : 0;
+    a.uniforms.uHead.value.set(0.5 + Math.cos(t * 1.7) * 0.28, 0.5 + Math.sin(t * 2.1) * 0.3);
+    b.uniforms.uHead.value.set(0.5 + Math.sin(t * 1.5 + 1) * 0.28, 0.5 + Math.cos(t * 1.9) * 0.3);
     a.activeFrame.visible = step === 0;
     b.activeFrame.visible = step === 1;
-    a.panel.position.y = 1.6 + (step === 0 ? 0.03 : 0);
-    b.panel.position.y = 1.6 + (step === 1 ? 0.03 : 0);
-    a.frame.position.y = a.panel.position.y;
-    a.activeFrame.position.y = a.panel.position.y;
-    b.frame.position.y = b.panel.position.y;
-    b.activeFrame.position.y = b.panel.position.y;
 
     const forward = step === 0;
     pulses.forEach((pulse, i) => {
-      const p = (t * 0.85 + i * 0.25) % 1;
+      const p = (t * 0.8 + i * 0.4) % 1;
       const point = (forward ? forwardCurve : backCurve).getPoint(forward ? p : 1 - p);
       pulse.position.copy(point);
-      pulse.scale.setScalar(0.85 + Math.sin((t + i) * 6) * 0.18);
+      pulse.scale.setScalar(0.9 + Math.sin((t + i) * 6) * 0.14);
     });
-
-    const attr = field.geometry.getAttribute("position") as THREE.BufferAttribute;
-    let index = 0;
-    for (let z = 0; z < rows; z += 1) {
-      for (let x = 0; x < cols; x += 1) {
-        const px = -3.3 + (x / (cols - 1)) * 6.6;
-        const pz = 0.4 + (z / (rows - 1)) * 1.6;
-        const ripple = Math.sin(Math.hypot(px * 0.6, (pz - 1.2) * 1.3) * 3.0 - t * 2.2 + step * Math.PI);
-        attr.setXYZ(index, px, 0.05 + Math.max(0, ripple) * 0.28, pz);
-        index += 1;
-      }
-    }
-    attr.needsUpdate = true;
-    field.geometry.computeBoundingSphere();
   };
 
   return {
@@ -725,11 +657,9 @@ function gpgpuPingPong(): Demo {
     update,
     dispose() {
       panelGeometry.dispose();
-      scene.traverse((obj: THREE.Object3D) => {
+      scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         mesh.geometry?.dispose();
-        const material = (mesh as unknown as { material?: THREE.Material }).material;
-        material?.dispose();
       });
     }
   };
@@ -739,63 +669,49 @@ function gpgpuPingPong(): Demo {
 /* Compute shader                                                      */
 /* ------------------------------------------------------------------ */
 function computeShader(): Demo {
-  const { scene, camera } = studio({ pos: [3.4, 2.9, 5.6], look: [0, 1.25, 0], fov: 30 });
-  scene.background = new THREE.Color(C.bg);
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [3.2, 3.0, 6.8], look: [0, 1.15, 0] });
 
-  const nx = 8;
-  const ny = 4;
-  const nz = 4;
-  const spacing = 0.4;
+  const nx = 5;
+  const ny = 3;
+  const nz = 2;
+  const spacing = 0.5;
   const count = nx * ny * nz;
 
-  const cells = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.22, 0.22, 0.22),
-    new THREE.MeshLambertMaterial({ color: 0xffffff }),
-    count
-  );
+  const cells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), mat(C.white), count);
   scene.add(cells);
 
-  const groups: THREE.LineSegments[] = [];
-  for (let gx = 0; gx < 2; gx += 1) {
-    for (let gy = 0; gy < 2; gy += 1) {
-      for (let gz = 0; gz < 2; gz += 1) {
-        const box = wireBox(spacing * 4.2, spacing * 2.2, spacing * 2.2, C.light, 0.5);
-        box.position.set(-0.6 + gx * spacing * 4.6, 1.35 + (gy - 0.5) * spacing * 2.4, (gz - 0.5) * spacing * 2.4);
-        scene.add(box);
-        groups.push(box);
-      }
-    }
-  }
+  const groupBox = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(spacing * nx + 0.35, spacing * ny + 0.35, spacing * nz + 0.35)),
+    new THREE.LineBasicMaterial({ color: C.tertiary, transparent: true, opacity: 0.5, toneMapped: false })
+  );
+  groupBox.position.set(0, 1.15, 0);
+  scene.add(groupBox);
 
   const dummy = new THREE.Object3D();
   const base = new THREE.Color(C.ink);
   const accent = new THREE.Color(C.accent);
   const surface = new THREE.Color(C.surfaceDeep);
-  const origin = new THREE.Vector3(-(nx - 1) * spacing * 0.5, 1.35, -(nz - 1) * spacing * 0.5);
+  const origin = new THREE.Vector3(-(nx - 1) * spacing * 0.5, 1.15 - ((ny - 1) * spacing) * 0.5, -((nz - 1) * spacing) * 0.5);
 
   const update = (t: number) => {
     let index = 0;
     for (let x = 0; x < nx; x += 1) {
       for (let y = 0; y < ny; y += 1) {
         for (let z = 0; z < nz; z += 1) {
-          const wave = Math.sin((x + y * 0.8 + z * 0.6) * 0.8 - t * 2.4);
-          const active = wave > 0.6;
+          const wave = Math.sin((x * 0.9 + y * 0.7 + z * 0.5) - t * 2.2);
+          const active = wave > 0.55;
           dummy.position.set(origin.x + x * spacing, origin.y + y * spacing, origin.z + z * spacing);
-          dummy.scale.setScalar(active ? 1.25 : 1);
-          dummy.rotation.y = t * 0.1;
+          dummy.scale.setScalar(active ? 1.22 : 1);
+          dummy.rotation.y = t * 0.06;
           dummy.updateMatrix();
           cells.setMatrixAt(index, dummy.matrix);
-          cells.setColorAt(index, active ? accent : wave > 0.1 ? base : surface);
+          cells.setColorAt(index, active ? accent : wave > 0 ? base : surface);
           index += 1;
         }
       }
     }
     cells.instanceMatrix.needsUpdate = true;
     if (cells.instanceColor) cells.instanceColor.needsUpdate = true;
-    groups.forEach((box, i) => {
-      (box.material as THREE.LineBasicMaterial).opacity = 0.35 + 0.2 * Math.sin(t * 1.3 + i);
-    });
-    scene.rotation.y = 0;
   };
 
   return createDemo(scene, camera, update);
