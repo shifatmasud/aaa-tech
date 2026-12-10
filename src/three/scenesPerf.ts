@@ -40,36 +40,29 @@ function frameBudget(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.5, 3.4, 7.6], look: [0.05, 0.52, 0] });
   slab(scene, { w: 5.4, d: 3.2, r: 0.42 });
 
-  // 4 grooved 3D frame lanes on the plinth
   const rows = 4;
   const startX = -2.15;
   const gateX = 1.25;
   const laneZ = [-0.9, -0.3, 0.3, 0.9];
 
-  laneZ.forEach((z) => {
-    const track = new THREE.Mesh(new RoundedBoxGeometry(4.4, 0.04, 0.42, 2, 0.02), mat(C.stone));
-    track.position.set(0.05, 0.02, z);
-    scene.add(track);
-  });
-
-  // Tall vermilion 16.67ms deadline gate archway cutting across all lanes
-  const gatePostA = new THREE.Mesh(new RoundedBoxGeometry(0.1, 1.05, 0.1, 2, 0.02), mat(C.accent));
+  // Tall coral 16.67ms deadline gate archway cutting across all lanes
+  const gatePostA = new THREE.Mesh(new RoundedBoxGeometry(0.1, 1.05, 0.1, 2, 0.02), mat(C.coral));
   gatePostA.position.set(gateX, 0.525, -1.25);
-  const gatePostB = new THREE.Mesh(new RoundedBoxGeometry(0.1, 1.05, 0.1, 2, 0.02), mat(C.accent));
+  const gatePostB = new THREE.Mesh(new RoundedBoxGeometry(0.1, 1.05, 0.1, 2, 0.02), mat(C.coral));
   gatePostB.position.set(gateX, 0.525, 1.25);
-  const gateBeam = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.12, 2.65, 2, 0.03), mat(C.accent));
+  const gateBeam = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.12, 2.65, 2, 0.03), mat(C.coral));
   gateBeam.position.set(gateX, 1.04, 0);
   const gateCurtain = new THREE.Mesh(
     new THREE.PlaneGeometry(2.5, 0.98),
-    mat(C.accent, { basic: true, opacity: 0.14, side: THREE.DoubleSide })
+    mat(C.coral, { basic: true, opacity: 0.18, side: THREE.DoubleSide })
   );
   gateCurtain.rotation.y = Math.PI / 2;
   gateCurtain.position.set(gateX, 0.52, 0);
   gateCurtain.userData.noOutline = true;
   scene.add(gatePostA, gatePostB, gateBeam, gateCurtain);
 
-  // Stacked 3D task blocks per frame (Physics = ink, AI = stone, Render = white, Overflow = vermilion)
-  const segColors = [C.ink, C.stone, C.white];
+  // Stacked 3D task blocks per frame (Physics = cobalt, AI = teal, Render = emerald, Overflow = coral)
+  const segColors = [C.cobalt, C.teal, C.emerald];
   const lanes = laneZ.map((z, idx) => {
     const g = new THREE.Group();
     g.position.set(startX, 0.04, z);
@@ -80,7 +73,7 @@ function frameBudget(): Demo {
       g.add(m);
       return m;
     });
-    const spikeCap = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.32, 0.36, 2, 0.04), mat(C.accent));
+    const spikeCap = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.32, 0.36, 2, 0.04), mat(C.coral));
     spikeCap.position.y = 0.16;
     g.add(spikeCap);
     return { g, segs, spikeCap, isSpikeRow: idx === 2 };
@@ -119,7 +112,7 @@ function frameBudget(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 31 Draw calls (16 separate calls vs 1 unified instanced batch!)     */
+/* 31 Draw calls (16 separate cobalt calls vs 1 emerald batch!)        */
 /* ------------------------------------------------------------------ */
 function drawCalls(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [2.0, 3.6, 7.2], look: [0, 0.45, 0] });
@@ -140,39 +133,38 @@ function drawCalls(): Demo {
     return list;
   };
 
-  // Left: 16 individual draw calls (one highlighted at a time with a dispatch ray)
-  const leftCubes = makeGrid(-1.38, C.white);
+  // Left: 16 individual draw calls (cobalt cubes, active one pops gold)
+  const leftCubes = makeGrid(-1.38, C.cobaltLight);
   const cpuOrigin = new THREE.Vector3(-1.38, 1.38, -0.75);
-  const cpuHub = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.24, 0.32, 2, 0.04), mat(C.ink));
+  const cpuHub = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.24, 0.32, 2, 0.04), mat(C.cobalt));
   cpuHub.position.copy(cpuOrigin);
   scene.add(cpuHub);
 
-  const singleRay = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 6), mat(C.accent, { basic: true }));
+  const singleRay = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6), mat(C.gold, { basic: true }));
   singleRay.userData.noOutline = true;
   scene.add(singleRay);
 
-  // Right: 1 batched draw call (all 16 cubes framed inside a vermilion batch box, lifting together!)
-  const rightCubes = makeGrid(1.38, C.white);
-  const batchFrame = wireBox(1.88, 0.48, 1.88, C.accent, 0.95);
+  // Right: 1 batched draw call (all 16 emerald cubes framed inside a coral batch box, lifting together!)
+  const rightCubes = makeGrid(1.38, C.emerald);
+  const batchFrame = wireBox(1.88, 0.48, 1.88, C.coral, 0.95);
   batchFrame.position.set(1.38, 0.26, 0);
   scene.add(batchFrame);
 
   const batchPad = new THREE.Mesh(
     new THREE.PlaneGeometry(1.86, 1.86),
-    mat(C.accent, { basic: true, opacity: 0.12 })
+    mat(C.gold, { basic: true, opacity: 0.18 })
   );
   batchPad.rotation.x = -Math.PI / 2;
   batchPad.position.set(1.38, 0.008, 0);
   batchPad.userData.noOutline = true;
   scene.add(batchPad);
 
-  const gpuHub = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.24, 0.32, 2, 0.04), mat(C.accent));
+  const gpuHub = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.24, 0.32, 2, 0.04), mat(C.coral));
   gpuHub.position.set(1.38, 1.38, -0.75);
   scene.add(gpuHub);
-  scene.add(beam(new THREE.Vector3(1.38, 1.26, -0.75), new THREE.Vector3(1.38, 0.5, 0), 0.024, C.accent));
+  scene.add(beam(new THREE.Vector3(1.38, 1.26, -0.75), new THREE.Vector3(1.38, 0.5, 0), 0.026, C.coral));
 
-  // Center divider
-  const div = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 2.3), mat(C.stone, { basic: true }));
+  const div = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 2.3), mat(C.surfaceDeep, { basic: true }));
   div.position.set(0, 0.02, 0);
   scene.add(div);
 
@@ -181,7 +173,7 @@ function drawCalls(): Demo {
     leftCubes.forEach((c, i) => {
       const act = i === activeIdx;
       c.position.y = act ? 0.32 : 0.15;
-      (c.material as THREE.MeshToonMaterial).color.setHex(act ? C.accentSoft : C.white);
+      (c.material as THREE.MeshToonMaterial).color.setHex(act ? C.gold : C.cobaltLight);
     });
     const target = leftCubes[activeIdx].position;
     const d = target.clone().sub(cpuOrigin);
@@ -189,7 +181,6 @@ function drawCalls(): Demo {
     singleRay.scale.y = d.length();
     singleRay.quaternion.setFromUnitVectors(UP, d.normalize());
 
-    // Right: entire batch lifts cleanly together in unison!
     const lift = Math.max(0, Math.sin(t * 2.8)) * 0.14;
     rightCubes.forEach((c) => {
       c.position.y = 0.15 + lift;
@@ -201,7 +192,7 @@ function drawCalls(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 32 Spatial partitioning (3D raised isometric grid table!)           */
+/* 32 Spatial partitioning (3D raised isometric toy grid table!)       */
 /* ------------------------------------------------------------------ */
 function spatialPartitioning(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.8, 3.8, 7.2], look: [0, 0.35, 0] });
@@ -223,7 +214,7 @@ function spatialPartitioning(): Demo {
       const pz = originZ + z * cellD;
       tile.position.set(px, 0.05, pz);
       scene.add(tile);
-      const wire = wireBox(cellW - 0.05, 0.12, cellD - 0.05, C.accent, 0.95);
+      const wire = wireBox(cellW - 0.05, 0.12, cellD - 0.05, C.coral, 0.95);
       wire.position.set(px, 0.08, pz);
       wire.visible = false;
       scene.add(wire);
@@ -231,7 +222,7 @@ function spatialPartitioning(): Demo {
     }
   }
 
-  // 8 miniature pawns patrolling within well-bounded cells (never outside!)
+  // 8 miniature pawns patrolling within well-bounded cells
   const agents = [
     { cellX: 0, cellZ: 0, accent: false },
     { cellX: 1, cellZ: 1, accent: true },
@@ -247,8 +238,8 @@ function spatialPartitioning(): Demo {
     return { mesh: p, ...a, phase: idx * 1.4 };
   });
 
-  // Bold vermilion collision-check link connecting the pair in the active cell!
-  const pairBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1, 8), mat(C.accent, { basic: true }));
+  // Bold coral collision-check link connecting the pair in the active cell!
+  const pairBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), mat(C.coral, { basic: true }));
   pairBeam.userData.noOutline = true;
   scene.add(pairBeam);
 
@@ -267,7 +258,6 @@ function spatialPartitioning(): Demo {
       positions.push(new THREE.Vector3(x, 0.34, z));
     });
 
-    // Active cell with pair (agents 1 & 2)
     activeCells.add(1 * cols + 1);
     const pA = positions[1];
     const pB = positions[2];
@@ -279,7 +269,7 @@ function spatialPartitioning(): Demo {
     tiles.forEach((tile, idx) => {
       const act = activeCells.has(idx);
       tile.mesh.position.y = act ? 0.11 : 0.05;
-      tile.mat.color.setHex(act ? C.accentSoft : C.white);
+      tile.mat.color.setHex(act ? C.amber : C.white);
       tile.wire.visible = act;
       tile.wire.position.y = act ? 0.13 : 0.05;
     });
@@ -291,22 +281,19 @@ function spatialPartitioning(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 33 Overdraw (Camera looking through stacked translucent red panes!) */
+/* 33 Overdraw (Marigold camera through stacked translucent panes!)    */
 /* ------------------------------------------------------------------ */
 function overdraw(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [2.2, 3.0, 7.2], look: [0, 0.78, 0] });
   slab(scene, { w: 5.3, d: 3.1, r: 0.42 });
 
-  // Miniature camera at front-left shooting a ray through 5 overlapping translucent panes
-  const cam = miniCamera(0.8);
-  cam.position.set(-2.05, 0.72, 0.48);
+  const cam = miniCamera(0.74);
+  cam.position.set(-2.05, 0.68, 0.48);
   cam.rotation.y = 0.24;
   scene.add(cam);
-  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, 0.72, 10), mat(C.stone));
-  stand.position.set(-2.05, 0.36, 0.48);
-  scene.add(stand);
 
-  // 5 angled translucent vermilion panes standing on tiny stone feet — stacking into a hot crimson center!
+
+  // 5 angled translucent coral panes standing on cobalt feet
   const panes: THREE.Group[] = [];
   for (let i = 0; i < 5; i += 1) {
     const g = new THREE.Group();
@@ -317,18 +304,18 @@ function overdraw(): Demo {
 
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(1.45, 1.35),
-      mat(C.accent, { basic: true, opacity: 0.24, side: THREE.DoubleSide })
+      mat(C.coral, { basic: true, opacity: 0.26, side: THREE.DoubleSide })
     );
     glass.userData.noOutline = true;
     g.add(glass);
 
     const frame = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.45, 1.35)),
-      lineMat(i === 4 ? C.accent : OUTLINE_INK, 0.85)
+      lineMat(i === 4 ? C.coral : C.cobalt, 0.9)
     );
     g.add(frame);
 
-    const foot = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.08, 0.14, 2, 0.02), mat(C.stone));
+    const foot = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.08, 0.14, 2, 0.02), mat(C.cobalt));
     foot.position.set(0, -0.72, 0);
     g.add(foot);
 
@@ -336,13 +323,13 @@ function overdraw(): Demo {
     panes.push(g);
   }
 
-  // Piercing camera sightline ray + 5 glowing red hit-dots showing pixel shaded 5 times!
-  const rayStart = new THREE.Vector3(-1.75, 0.88, 0.4);
-  const rayEnd = new THREE.Vector3(1.85, 0.88, -0.52);
-  scene.add(beam(rayStart, rayEnd, 0.018, C.ink));
+  // Piercing golden camera sightline ray + 5 glowing coral hit-dots
+  const rayStart = new THREE.Vector3(-1.75, 0.82, 0.4);
+  const rayEnd = new THREE.Vector3(1.85, 0.82, -0.52);
+  scene.add(beam(rayStart, rayEnd, 0.02, C.gold));
 
   const hitDots = panes.map((_, i) => {
-    const dot = sphere(0.055 + i * 0.008, C.accent);
+    const dot = sphere(0.058 + i * 0.008, C.coral);
     const frac = 0.28 + (i / 4) * 0.62;
     dot.position.copy(rayStart).lerp(rayEnd, frac);
     scene.add(dot);
@@ -362,7 +349,7 @@ function overdraw(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 34 Time slicing (5 3D pawn squads with sweeping vermilion gantry!)  */
+/* 34 Time slicing (5 pawn squads with sweeping marigold gantry!)      */
 /* ------------------------------------------------------------------ */
 function timeSlicing(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.6, 3.6, 7.4], look: [0, 0.52, 0] });
@@ -371,37 +358,33 @@ function timeSlicing(): Demo {
   const buckets = 5;
   const perBucket = 3;
   const bucketX = (b: number) => -1.8 + b * 0.9;
+  const squadColors = [C.cobalt, C.teal, C.emerald, C.coral, C.lavender];
 
-  // 5 stone lanes with 3 miniature pawns per lane
   const squads: THREE.Group[][] = [];
   for (let b = 0; b < buckets; b += 1) {
-    const lane = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.05, 2.55, 2, 0.02), mat(C.stone));
-    lane.position.set(bucketX(b), 0.025, 0);
-    scene.add(lane);
-
     const squad: THREE.Group[] = [];
     for (let i = 0; i < perBucket; i += 1) {
-      const unit = pawn({ accent: false, scale: 0.62 });
-      unit.position.set(bucketX(b), 0.05, -0.82 + i * 0.82);
+      const unit = pawn({ bodyColor: squadColors[b], scale: 0.62 });
+      unit.position.set(bucketX(b), 0.0, -0.82 + i * 0.82);
       scene.add(unit);
       squad.push(unit);
     }
     squads.push(squad);
   }
 
-  // Sweeping 3D vermilion overhead gantry scanner illuminating 1 bucket per frame!
+  // Sweeping 3D marigold & coral overhead gantry scanner illuminating 1 bucket per frame!
   const gantry = new THREE.Group();
-  const scanCage = wireBox(0.76, 0.96, 2.62, C.accent, 0.95);
+  const scanCage = wireBox(0.76, 0.96, 2.62, C.coral, 0.95);
   scanCage.position.set(0, 0.54, 0);
   const scanBeam = new THREE.Mesh(
     new THREE.BoxGeometry(0.74, 0.92, 2.58),
-    mat(C.accent, { basic: true, opacity: 0.14 })
+    mat(C.gold, { basic: true, opacity: 0.22 })
   );
   scanBeam.position.set(0, 0.52, 0);
   scanBeam.userData.noOutline = true;
   const glowPad = new THREE.Mesh(
     new THREE.PlaneGeometry(0.74, 2.6),
-    mat(C.accent, { basic: true, opacity: 0.28 })
+    mat(C.gold, { basic: true, opacity: 0.4 })
   );
   glowPad.rotation.x = -Math.PI / 2;
   glowPad.position.set(0, 0.06, 0);
@@ -425,8 +408,10 @@ function timeSlicing(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 35 Texture atlas (3D upright sticker sheet mapping onto 3D crates!) */
+/* 35 Texture atlas (Colorful sticker sheet mapping onto 3D crates!)   */
 /* ------------------------------------------------------------------ */
+const ATLAS_PALETTE = ["#e6534b", "#3f78cb", "#4ca96e", "#f5b83d", "#3ec4bc", "#8b7ad6"];
+
 function drawAtlasGlyph(ctx: CanvasRenderingContext2D, kind: number, cx: number, cy: number, r: number, color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -459,6 +444,9 @@ function drawAtlasGlyph(ctx: CanvasRenderingContext2D, kind: number, cx: number,
     ctx.closePath();
   }
   ctx.fill();
+  ctx.strokeStyle = "#262c38";
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }
 
 function makeAtlasBoardTex() {
@@ -466,15 +454,15 @@ function makeAtlasBoardTex() {
   c.width = 384;
   c.height = 256;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = "#fbf7ef";
   ctx.fillRect(0, 0, 384, 256);
   for (let row = 0; row < 2; row += 1) {
     for (let col = 0; col < 3; col += 1) {
       const idx = row * 3 + col;
-      ctx.strokeStyle = "#cfcfd6";
+      ctx.strokeStyle = "#d5c7ad";
       ctx.lineWidth = 4;
       ctx.strokeRect(col * 128 + 3, row * 128 + 3, 122, 122);
-      drawAtlasGlyph(ctx, idx, col * 128 + 64, row * 128 + 64, 38, idx % 2 === 0 ? "#c83214" : "#332b29");
+      drawAtlasGlyph(ctx, idx, col * 128 + 64, row * 128 + 64, 38, ATLAS_PALETTE[idx % ATLAS_PALETTE.length]);
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -487,12 +475,12 @@ function makeSingleTileTex(kind: number) {
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = "#fbf7ef";
   ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = "#332b29";
+  ctx.strokeStyle = "#262c38";
   ctx.lineWidth = 6;
   ctx.strokeRect(4, 4, 120, 120);
-  drawAtlasGlyph(ctx, kind, 64, 64, 38, kind % 2 === 0 ? "#c83214" : "#332b29");
+  drawAtlasGlyph(ctx, kind, 64, 64, 38, ATLAS_PALETTE[kind % ATLAS_PALETTE.length]);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -505,15 +493,14 @@ function textureAtlas(): Demo {
   const atlasTex = makeAtlasBoardTex();
   const tileTexs = [0, 2, 5].map((k) => makeSingleTileTex(k));
 
-  // Left: 3D upright Texture Atlas easel holding 1 unified 3x2 sheet
   const easel = new THREE.Group();
-  easel.position.set(-1.12, 1.02, -0.15);
+  easel.position.set(-1.12, 0.84, -0.15);
   easel.rotation.y = 0.28;
   scene.add(easel);
 
   const bW = 2.04;
   const bH = 1.38;
-  const board = new THREE.Mesh(new RoundedBoxGeometry(bW + 0.16, bH + 0.16, 0.12, 2, 0.04), mat(C.ink));
+  const board = new THREE.Mesh(new RoundedBoxGeometry(bW + 0.16, bH + 0.16, 0.12, 2, 0.04), mat(C.cobalt));
   easel.add(board);
 
   const face = new THREE.Mesh(new THREE.PlaneGeometry(bW, bH), new THREE.MeshBasicMaterial({ map: atlasTex, toneMapped: false }));
@@ -521,16 +508,10 @@ function textureAtlas(): Demo {
   face.userData.noOutline = true;
   easel.add(face);
 
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.34, 8), mat(C.stone));
-  leg.position.set(0, -bH / 2 - 0.17, 0);
-  easel.add(leg);
-
-  // Glowing vermilion UV-slice selector box moving across the 3x2 sheet
-  const uvBox = wireBox(bW / 3 + 0.03, bH / 2 + 0.03, 0.06, C.accent, 1);
+  const uvBox = wireBox(bW / 3 + 0.03, bH / 2 + 0.03, 0.06, C.coral, 1);
   uvBox.position.z = 0.075;
   easel.add(uvBox);
 
-  // Right: 3 charming 3D toy crates textured from the single atlas!
   const crateSpecs = [
     { x: 1.05, y: 0.32, z: -0.58, tex: tileTexs[0], col: 0, row: 0 },
     { x: 1.58, y: 0.32, z: 0.25, tex: tileTexs[1], col: 2, row: 0 },
@@ -549,8 +530,7 @@ function textureAtlas(): Demo {
     return mesh;
   });
 
-  // Projection ray from active UV tile on the atlas to its matching 3D crate
-  const uvRay = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 6), mat(C.accent, { basic: true }));
+  const uvRay = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6), mat(C.gold, { basic: true }));
   uvRay.userData.noOutline = true;
   scene.add(uvRay);
 
@@ -585,7 +565,7 @@ function textureAtlas(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 36 Chunk streaming (3D modular terrain islands rising around hero!) */
+/* 36 Chunk streaming (Lush emerald & cottage terrain chunks!)         */
 /* ------------------------------------------------------------------ */
 function chunkStreaming(): Demo {
   const { scene, camera } = axo({ w: 6.6, h: 4.1, pos: [2.2, 3.8, 7.2], look: [0, 0.42, 0] });
@@ -613,26 +593,25 @@ function chunkStreaming(): Demo {
       const g = new THREE.Group();
       g.position.set(bx, 0, bz);
 
-      const tileMat = mat(C.white, { own: true }) as THREE.MeshToonMaterial;
+      const tileMat = mat(C.emerald, { own: true }) as THREE.MeshToonMaterial;
       const tile = new THREE.Mesh(new RoundedBoxGeometry(cell * 0.9, 0.22, cell * 0.9, 2, 0.04), tileMat);
       tile.position.y = 0.11;
       g.add(tile);
 
-      // Add cute miniature trees or tiny stone houses on alternating terrain tiles!
       let prop: THREE.Object3D | null = null;
       const r = hash(x * 13.7 + z * 29.1);
       if (r > 0.48) {
-        prop = miniTree(0.55, 2, 8, C.white);
+        prop = miniTree(0.56, 3, 8, C.emerald);
         prop.position.set((r - 0.7) * 0.2, 0.22, 0);
         g.add(prop);
       } else if (r < 0.25) {
-        prop = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.24, 0.24, 2, 0.03), mat(C.stone));
+        prop = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.24, 0.24, 2, 0.03), mat(C.coral));
         prop.position.set(0, 0.34, 0);
         g.add(prop);
       }
       scene.add(g);
 
-      const wire = wireBox(cell * 0.88, 0.06, cell * 0.88, C.secondary, 0.35);
+      const wire = wireBox(cell * 0.88, 0.06, cell * 0.88, C.secondary, 0.4);
       wire.position.set(bx, 0.04, bz);
       scene.add(wire);
 
@@ -640,11 +619,11 @@ function chunkStreaming(): Demo {
     }
   }
 
-  // Cute vermilion explorer pawn + active streaming radius ring
+  // Cute coral explorer pawn + glowing marigold streaming radius ring
   const hero = pawn({ accent: true, scale: 0.78 });
   scene.add(hero);
 
-  const loadRing = ring(1.32, C.accent, 0.92);
+  const loadRing = ring(1.32, C.gold, 0.95);
   loadRing.position.y = 0.25;
   scene.add(loadRing);
 
@@ -661,7 +640,7 @@ function chunkStreaming(): Demo {
       ch.group.position.y = targetY;
       ch.group.visible = loaded;
       ch.wire.visible = !loaded;
-      ch.tileMat.color.setHex(dist < 0.75 ? C.white : C.stone);
+      ch.tileMat.color.setHex(dist < 0.75 ? C.mint : C.emerald);
     }
   };
 
@@ -669,7 +648,7 @@ function chunkStreaming(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 37 GPGPU ping-pong (Twin tilted 3D GPU buffer slabs trading waves!) */
+/* 37 GPGPU ping-pong (Twin cobalt GPU buffer slabs trading waves!)    */
 /* ------------------------------------------------------------------ */
 function gpgpuPingPong(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.2, 3.2, 7.6], look: [0, 0.72, 0] });
@@ -681,10 +660,10 @@ function gpgpuPingPong(): Demo {
     g.rotation.set(0.26, tiltY, 0);
     scene.add(g);
 
-    const chassis = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.16, 1.35, 2, 0.04), mat(C.ink));
+    const chassis = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.16, 1.35, 2, 0.04), mat(C.cobalt));
     g.add(chassis);
 
-    const activeRing = wireBox(1.88, 0.24, 1.48, C.accent, 1);
+    const activeRing = wireBox(1.88, 0.24, 1.48, C.gold, 1);
     g.add(activeRing);
 
     const cells: THREE.Mesh[] = [];
@@ -692,7 +671,7 @@ function gpgpuPingPong(): Demo {
       for (let c = 0; c < 4; c += 1) {
         const cell = new THREE.Mesh(
           new THREE.BoxGeometry(0.32, 0.08, 0.3),
-          mat(C.white, { own: true })
+          mat(C.tealLight, { own: true })
         );
         cell.position.set(-0.57 + c * 0.38, 0.11, -0.38 + r * 0.38);
         g.add(cell);
@@ -706,7 +685,6 @@ function gpgpuPingPong(): Demo {
   const bufA = makeBufferSlab(-1.38, 0.18);
   const bufB = makeBufferSlab(1.38, -0.18);
 
-  // Two bold 3D arched pipe curves connecting Buffer A <-> Buffer B
   const fwdCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.62, 0.92, -0.18),
     new THREE.Vector3(0, 1.56, -0.25),
@@ -718,13 +696,13 @@ function gpgpuPingPong(): Demo {
     new THREE.Vector3(-0.62, 0.65, 0.35)
   ]);
 
-  const fwdPipe = new THREE.Mesh(new THREE.TubeGeometry(fwdCurve, 32, 0.024, 8, false), mat(C.accent, { basic: true }));
+  const fwdPipe = new THREE.Mesh(new THREE.TubeGeometry(fwdCurve, 32, 0.026, 8, false), mat(C.coral, { basic: true }));
   fwdPipe.userData.noOutline = true;
-  const bwdPipe = new THREE.Mesh(new THREE.TubeGeometry(bwdCurve, 32, 0.02, 8, false), mat(C.secondary, { basic: true }));
+  const bwdPipe = new THREE.Mesh(new THREE.TubeGeometry(bwdCurve, 32, 0.022, 8, false), mat(C.teal, { basic: true }));
   bwdPipe.userData.noOutline = true;
   scene.add(fwdPipe, bwdPipe);
 
-  const packet = sphere(0.11, C.accent);
+  const packet = sphere(0.12, C.gold);
   scene.add(packet);
 
   const update = (t: number) => {
@@ -742,11 +720,11 @@ function gpgpuPingPong(): Demo {
     const activeIdx = Math.floor(t * 6) % bufA.cells.length;
     bufA.cells.forEach((cell, i) => {
       const m = cell.material as THREE.MeshToonMaterial;
-      m.color.setHex(!forward && i === activeIdx ? C.accent : i % 2 === 0 ? C.white : C.stone);
+      m.color.setHex(!forward && i === activeIdx ? C.coral : i % 2 === 0 ? C.white : C.tealLight);
     });
     bufB.cells.forEach((cell, i) => {
       const m = cell.material as THREE.MeshToonMaterial;
-      m.color.setHex(forward && i === activeIdx ? C.accent : i % 2 === 0 ? C.white : C.stone);
+      m.color.setHex(forward && i === activeIdx ? C.coral : i % 2 === 0 ? C.white : C.tealLight);
     });
   };
 
@@ -754,7 +732,7 @@ function gpgpuPingPong(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 38 Compute shader (Grounded 3D workgroup voxel cube on plinth!)     */
+/* 38 Compute shader (Colorful 3D workgroup voxel cube on plinth!)     */
 /* ------------------------------------------------------------------ */
 function computeShader(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [2.6, 3.2, 6.8], look: [0, 0.85, 0] });
@@ -770,7 +748,7 @@ function computeShader(): Demo {
   for (let x = 0; x < nx; x += 1) {
     for (let y = 0; y < ny; y += 1) {
       for (let z = 0; z < nz; z += 1) {
-        const m = mat(C.white, { own: true }) as THREE.MeshToonMaterial;
+        const m = mat(C.cobalt, { own: true }) as THREE.MeshToonMaterial;
         const vox = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.28, 0.28, 2, 0.04), m);
         vox.position.set(
           (x - (nx - 1) / 2) * sp,
@@ -793,7 +771,7 @@ function computeShader(): Demo {
     voxels.forEach((v) => {
       const isAct = v.x === activeSlice;
       v.mesh.scale.setScalar(isAct ? 1.16 : 0.94);
-      v.mat.color.setHex(isAct ? C.accent : (v.x + v.y + v.z) % 2 === 0 ? C.white : C.stone);
+      v.mat.color.setHex(isAct ? C.gold : (v.x + v.y + v.z) % 2 === 0 ? C.cobalt : C.teal);
     });
   };
 
@@ -807,8 +785,8 @@ function occlusionCulling(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.4, 3.4, 7.8], look: [0, 0.55, 0] });
   slab(scene, { w: 5.2, d: 3.1, r: 0.42 });
 
-  const cam = miniCamera(0.9);
-  cam.position.set(-1.75, 0.04, 0.62);
+  const cam = miniCamera(0.86);
+  cam.position.set(-1.75, 0.02, 0.62);
   cam.rotation.y = 0.22;
   scene.add(cam);
   shadow(scene, -1.75, 0.62, 0.36, 0.85);
@@ -816,11 +794,9 @@ function occlusionCulling(): Demo {
   const wallX = 0.28;
   const wallHalfZ = 0.88;
   const wallHeight = 1.38;
-  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.24, wallHeight, wallHalfZ * 2, 3, 0.05), mat(C.stone));
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.24, wallHeight, wallHalfZ * 2, 3, 0.05), mat(C.cobalt));
   wall.position.set(wallX, wallHeight / 2, -0.08);
-  const wallCap = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.09, wallHalfZ * 2 + 0.06, 2, 0.03), mat(C.ink));
-  wallCap.position.set(wallX, wallHeight + 0.03, -0.08);
-  scene.add(wall, wallCap);
+  scene.add(wall);
 
   const hiddenCoords: [number, number][] = [
     [1.15, -0.52],
@@ -834,19 +810,19 @@ function occlusionCulling(): Demo {
 
   const hidden = hiddenCoords.map(([x, z]) => {
     const s = 0.48;
-    const crate = new THREE.Mesh(new RoundedBoxGeometry(s, s, s, 2, 0.04), mat(C.surfaceDeep, { basic: true, opacity: 0.35 }));
+    const crate = new THREE.Mesh(new RoundedBoxGeometry(s, s, s, 2, 0.04), mat(C.light, { basic: true, opacity: 0.3 }));
     crate.position.set(x, s / 2, z);
     crate.userData.noOutline = true;
     scene.add(crate);
-    const ghost = wireBox(s, s, s, C.secondary, 0.5);
+    const ghost = wireBox(s, s, s, C.secondary, 0.55);
     ghost.position.set(x, s / 2, z);
     scene.add(ghost);
     return crate;
   });
 
-  const visible = visibleCoords.map(([x, z]) => {
+  const visible = visibleCoords.map(([x, z], i) => {
     const s = 0.46;
-    const crate = new THREE.Mesh(new RoundedBoxGeometry(s, s, s, 3, 0.06), mat(C.accent));
+    const crate = new THREE.Mesh(new RoundedBoxGeometry(s, s, s, 3, 0.06), mat(i === 0 ? C.coral : C.emerald));
     crate.position.set(x, s / 2, z);
     scene.add(crate);
     shadow(scene, x, z, 0.32, 0.85);
@@ -854,15 +830,15 @@ function occlusionCulling(): Demo {
   });
 
   const rays = Array.from({ length: hidden.length + visible.length }, () => {
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 6), mat(C.accent, { basic: true }));
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 1, 6), mat(C.gold, { basic: true }));
     r.userData.noOutline = true;
     scene.add(r);
     return r;
   });
-  const stops = Array.from({ length: hidden.length }, () => sphere(0.06, C.accent));
+  const stops = Array.from({ length: hidden.length }, () => sphere(0.065, C.coral));
   stops.forEach((s) => scene.add(s));
 
-  const source = new THREE.Vector3(-1.38, 0.24, 0.55);
+  const source = new THREE.Vector3(-1.38, 0.38, 0.55);
   const stopPoint = new THREE.Vector3();
   const place = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => {
     const d = to.clone().sub(from);
@@ -872,7 +848,7 @@ function occlusionCulling(): Demo {
   };
 
   const update = (t: number) => {
-    source.set(-1.38, 0.24, 0.55 + Math.sin(t * 0.65) * 0.08);
+    source.set(-1.38, 0.38, 0.55 + Math.sin(t * 0.65) * 0.08);
     hidden.forEach((crate, index) => {
       const toCrate = crate.position.clone().sub(source);
       const len = toCrate.length();
@@ -892,20 +868,19 @@ function occlusionCulling(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 40 Distance-based XZ thinning (Dense near camera -> sparse far!)    */
+/* 40 Distance-based XZ thinning (Dense emerald near -> sparse far!)   */
 /* ------------------------------------------------------------------ */
 function xzDistanceThinning(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.4, 3.8, 7.2], look: [0, 0.35, -0.1] });
   slab(scene, { w: 5.3, d: 3.5, r: 0.42 });
 
   const originZ = 1.48;
-  const cam = miniCamera(0.76);
-  cam.position.set(0, 0.04, originZ);
-  cam.rotation.y = Math.PI / 2; // point along -Z
+  const cam = miniCamera(0.74);
+  cam.position.set(0, 0.02, originZ);
+  cam.rotation.y = Math.PI / 2;
   scene.add(cam);
   shadow(scene, 0, originZ, 0.34, 0.85);
 
-  // Solid cel-shaded miniature trees with dark ink trunks: densely packed near camera, clearly thinning with XZ distance!
   const cols = 11;
   const rows = 7;
   const spacingX = 0.4;
@@ -922,11 +897,11 @@ function xzDistanceThinning(): Demo {
 
       const h = (0.42 + hash(col * 3.1 + row * 5.7) * 0.18) * (row < 2 ? 1.1 : row < 4 ? 0.92 : 0.78);
       const tuft = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.045, 0.13, 6), mat(C.ink));
-      trunk.position.y = 0.065;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.14, 6), mat(C.wood));
+      trunk.position.y = 0.07;
       const crown = new THREE.Mesh(
-        new THREE.ConeGeometry(0.15 * (row < 2 ? 1.05 : 0.85), h, 8),
-        mat(row < 2 ? C.ink : row < 4 ? C.stone : C.surfaceDeep)
+        new THREE.ConeGeometry(0.155 * (row < 2 ? 1.05 : 0.85), h, 8),
+        mat(row < 2 ? C.emerald : row < 4 ? C.mint : C.teal)
       );
       crown.position.y = 0.11 + h / 2;
       tuft.add(trunk, crown);
@@ -936,10 +911,10 @@ function xzDistanceThinning(): Demo {
     }
   }
 
-  // Sweeping vermilion distance semicircle radiating from the camera
+  // Sweeping coral distance semicircle radiating from the marigold camera
   const sweep = new THREE.Mesh(
-    new THREE.TorusGeometry(1, 0.025, 8, 64, Math.PI),
-    mat(C.accent, { basic: true })
+    new THREE.TorusGeometry(1, 0.028, 8, 64, Math.PI),
+    mat(C.coral, { basic: true })
   );
   sweep.userData.noOutline = true;
   sweep.rotation.x = -Math.PI / 2;
@@ -967,13 +942,13 @@ function mipChecker(cells: number) {
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   if (cells <= 1) {
-    ctx.fillStyle = "#b8b8c4";
+    ctx.fillStyle = "#8cb7e6";
     ctx.fillRect(0, 0, size, size);
   } else {
     const cell = size / cells;
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#fbf7ef";
     ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = cells >= 6 ? "#332b29" : "#7e7e88";
+    ctx.fillStyle = cells >= 6 ? "#3f78cb" : "#6ea1df";
     for (let y = 0; y < cells; y += 1) {
       for (let x = 0; x < cells; x += 1) {
         if ((x + y) % 2 === 0) ctx.fillRect(x * cell, y * cell, cell, cell);
@@ -992,8 +967,8 @@ function mipmapping(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.8, 3.6, 7.2], look: [0, 0.35, -0.05] });
   slab(scene, { w: 5.4, d: 3.4, r: 0.42 });
 
-  const cam = miniCamera(0.8);
-  cam.position.set(-1.95, 0.04, 0.55);
+  const cam = miniCamera(0.76);
+  cam.position.set(-1.95, 0.02, 0.55);
   cam.rotation.y = 0.24;
   scene.add(cam);
   shadow(scene, -1.95, 0.55, 0.35, 0.85);
@@ -1010,7 +985,7 @@ function mipmapping(): Demo {
     g.position.set(s.x, s.size / 2 + 0.06, s.z);
     g.rotation.y = -0.36;
 
-    const frame = new THREE.Mesh(new RoundedBoxGeometry(s.size + 0.12, s.size + 0.12, 0.12, 2, 0.04), mat(C.ink));
+    const frame = new THREE.Mesh(new RoundedBoxGeometry(s.size + 0.12, s.size + 0.12, 0.12, 2, 0.04), mat(C.cobalt));
     g.add(frame);
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(s.size, s.size),
@@ -1024,7 +999,7 @@ function mipmapping(): Demo {
     return { g, tex, x: s.x, z: s.z, size: s.size };
   });
 
-  const activeFrame = wireBox(1.36, 1.36, 0.24, C.accent, 1);
+  const activeFrame = wireBox(1.36, 1.36, 0.24, C.coral, 1);
   activeFrame.rotation.y = -0.36;
   scene.add(activeFrame);
 

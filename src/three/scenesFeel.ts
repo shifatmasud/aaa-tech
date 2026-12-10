@@ -9,7 +9,6 @@ import {
   easeOutBack,
   easeOutCubic,
   flagPost,
-  hash,
   mat,
   miniCar,
   miniTree,
@@ -32,45 +31,28 @@ function deltaTime(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.6, 3.6, 7.6], look: [0, 0.4, 0] });
   slab(scene, { w: 5.4, d: 3.1, r: 0.36 });
 
-  // Two recessed track lanes
-  for (const z of [-0.68, 0.68]) {
-    const track = new THREE.Mesh(
-      new RoundedBoxGeometry(4.75, 0.05, 0.85, 2, 0.02),
-      mat(C.surfaceDeep, { basic: true })
-    );
-    track.position.set(0, 0.025, z);
-    track.userData.noOutline = true;
-    scene.add(track);
-  }
-
-  // Checkered finish arch on right
+  // Cheerful cobalt & marigold finish arch on right
   const archX = 2.05;
   for (const z of [-1.22, 1.22]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.05, 10), mat(C.ink));
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.05, 10), mat(C.cobalt));
     post.position.set(archX, 0.525, z);
     scene.add(post);
   }
   const banner = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.22, 2.55, 2, 0.03), mat(C.white));
   banner.position.set(archX, 1.02, 0);
   scene.add(banner);
-  for (let i = 0; i < 6; i += 1) {
-    const sq = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.32), mat(i % 2 === 0 ? C.ink : C.accent, { basic: true }));
-    sq.position.set(archX, 1.02, -0.95 + i * 0.38);
-    sq.userData.noOutline = true;
-    scene.add(sq);
-  }
 
-  // Smooth 60fps car (ink) vs stepped 12fps car (accent) arriving together!
-  const carSmooth = miniCar(C.ink, 1.05);
-  const carChoppy = miniCar(C.accent, 1.05);
+  // Smooth 60fps car (cobalt) vs stepped 12fps car (coral) arriving together!
+  const carSmooth = miniCar(C.cobalt, 1.05);
+  const carChoppy = miniCar(C.coral, 1.05);
   scene.add(carSmooth, carChoppy);
 
   const shSmooth = shadow(scene, 0, -0.68, 0.42, 1.0);
   const shChoppy = shadow(scene, 0, 0.68, 0.42, 1.0);
 
-  // Bold frame-tick markers along choppy lane showing discrete 12fps steps vs smooth 60fps lane
+  // Bold marigold frame-tick markers along choppy lane showing discrete 12fps steps
   const ticks = Array.from({ length: 8 }, (_, i) => {
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.68), mat(C.accent, { basic: true, opacity: 0.82 }));
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.68), mat(C.gold, { basic: true, opacity: 0.9 }));
     tick.position.set(-1.95 + i * 0.528, 0.06, 0.68);
     tick.userData.noOutline = true;
     scene.add(tick);
@@ -85,14 +67,14 @@ function deltaTime(): Demo {
     const tc = (t + 2.25) % cycle;
     const pSmooth = clamp(tc / cycle);
     const sx = startX + pSmooth * span;
-    carSmooth.position.set(sx, 0.05, -0.68);
+    carSmooth.position.set(sx, 0.0, -0.68);
     shSmooth.position.set(sx, 0.052, -0.68);
 
     const step = 1 / 7;
     const quantised = Math.floor(tc / step) * step;
     const pChoppy = clamp(quantised / cycle);
     const cx = startX + pChoppy * span;
-    carChoppy.position.set(cx, 0.05, 0.68);
+    carChoppy.position.set(cx, 0.0, 0.68);
     shChoppy.position.set(cx, 0.052, 0.68);
 
     ticks.forEach((tk, i) => {
@@ -105,49 +87,50 @@ function deltaTime(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 12 Coyote time — 3D canyon cliffs, glowing grace ledge & jump arc   */
+/* 12 Coyote time — 3D grassy cliffs, golden grace ledge & jump arc    */
 /* ------------------------------------------------------------------ */
 function coyoteTime(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.2, 7.6], look: [0, 0.85, 0] });
-  roundPlinth(scene, { r: 2.35, thickness: 0.24 });
+  roundPlinth(scene, { r: 2.35, thickness: 0.36 });
 
-  // Left & right chunky 3D cliff ledges with a dramatic chasm in between
-  const leftCliff = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.86, 1.65, 3, 0.09), mat(C.white));
-  leftCliff.position.set(-1.28, 0.43, 0);
-  scene.add(leftCliff);
+  // Left & right chunky warm-sandstone cliffs topped with lush emerald grass caps
+  const leftCliff = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.76, 1.65, 3, 0.09), mat(C.stone));
+  leftCliff.position.set(-1.28, 0.38, 0);
+  const leftGrass = new THREE.Mesh(new RoundedBoxGeometry(1.8, 0.16, 1.7, 2, 0.05), mat(C.emerald));
+  leftGrass.position.set(-1.28, 0.8, 0);
+  scene.add(leftCliff, leftGrass);
 
-  const rightCliff = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.86, 1.65, 3, 0.09), mat(C.white));
-  rightCliff.position.set(1.32, 0.43, 0);
-  scene.add(rightCliff);
+  const rightCliff = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.76, 1.65, 3, 0.09), mat(C.stone));
+  rightCliff.position.set(1.32, 0.38, 0);
+  const rightGrass = new THREE.Mesh(new RoundedBoxGeometry(1.65, 0.16, 1.7, 2, 0.05), mat(C.emerald));
+  rightGrass.position.set(1.32, 0.8, 0);
+  scene.add(rightCliff, rightGrass);
 
-  // Cute decorative props on cliffs
-  const t1 = miniTree(0.7, 2, 10, C.stone);
-  t1.position.set(-1.75, 0.86, -0.45);
-  scene.add(t1);
-  const goal = flagPost(0.85, C.accent);
-  goal.position.set(1.72, 0.86, -0.2);
+  // Coral goal flag on right cliff
+  const goal = flagPost(0.85, C.coral);
+  goal.position.set(1.72, 0.88, -0.2);
   scene.add(goal);
 
-  // Glowing vermilion coyote-time grace extension sticking off the cliff edge!
-  const gracePad = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.14, 0.72, 2, 0.04), mat(C.accent));
-  gracePad.position.set(-0.14, 0.8, 0);
+  // Glowing marigold coyote-time grace extension sticking off the cliff edge!
+  const gracePad = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.14, 0.72, 2, 0.04), mat(C.gold));
+  gracePad.position.set(-0.14, 0.81, 0);
   scene.add(gracePad);
 
-  const hero = pawn({ bodyColor: C.white, accent: false, scale: 0.92 });
+  const hero = pawn({ bodyColor: C.cobalt, accent: false, scale: 0.92 });
   scene.add(hero);
   const heroShadow = shadow(scene, -0.1, 0, 0.24, 1.0);
 
-  // Dotted/curved vermilion jump arc across the chasm
+  // Curved coral jump arc across the chasm
   const arcPoints: THREE.Vector3[] = [];
   for (let i = 0; i <= 28; i += 1) {
     const p = i / 28;
     arcPoints.push(new THREE.Vector3(-0.08 + p * 1.48, 0.96 + Math.sin(p * Math.PI) * 0.95, 0));
   }
-  scene.add(polyline(arcPoints, C.accent, 0.9));
+  scene.add(polyline(arcPoints, C.coral, 0.95));
 
   // Take-off ring on the grace pad
-  const jumpRing = ring(0.26, C.accent, 0.85);
-  jumpRing.position.set(-0.08, 0.89, 0);
+  const jumpRing = ring(0.26, C.coral, 0.9);
+  jumpRing.position.set(-0.08, 0.9, 0);
   scene.add(jumpRing);
 
   const update = (t: number) => {
@@ -157,29 +140,29 @@ function coyoteTime(): Demo {
     const jumpDur = 1.15;
 
     let x = -1.7;
-    let y = 0.86;
+    let y = 0.88;
     if (tc < runEnd) {
       const p = tc / runEnd;
       x = -1.7 + p * 1.62;
-      y = 0.86 + Math.abs(Math.sin(p * Math.PI * 4)) * 0.06;
+      y = 0.88 + Math.abs(Math.sin(p * Math.PI * 4)) * 0.06;
       hero.rotation.z = -0.08;
     } else if (tc < runEnd + jumpDur) {
       const p = (tc - runEnd) / jumpDur;
       x = -0.08 + p * 1.48;
-      y = 0.86 + Math.sin(p * Math.PI) * 1.02;
+      y = 0.88 + Math.sin(p * Math.PI) * 1.02;
       hero.rotation.z = -0.22 * Math.cos(p * Math.PI);
     } else {
       const p = clamp((tc - runEnd - jumpDur) / 0.8);
       x = 1.4 + p * 0.25;
-      y = 0.86;
+      y = 0.88;
       hero.rotation.z = 0;
     }
 
     hero.position.set(x, y, 0);
     const overLedge = x < -0.35 || x > 0.55;
     heroShadow.visible = overLedge;
-    heroShadow.position.set(x, 0.87, 0);
-    const hScale = clamp(1 - (y - 0.86) * 0.45, 0.4, 1);
+    heroShadow.position.set(x, 0.89, 0);
+    const hScale = clamp(1 - (y - 0.88) * 0.45, 0.4, 1);
     heroShadow.scale.setScalar(hScale);
 
     const pulse = 1 + Math.sin(t * 5) * 0.08;
@@ -190,16 +173,16 @@ function coyoteTime(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 13 Easing — 3D sculpted curve rails with rolling balls & cubes      */
+/* 13 Easing — 3D sculpted curve rails with colorful toy cubes         */
 /* ------------------------------------------------------------------ */
 function easing(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.6, 7.6], look: [0, 0.55, 0] });
   slab(scene, { w: 5.4, d: 3.3, r: 0.36 });
 
   const lanes = [
-    { z: -0.95, fn: (p: number) => p, color: C.stone, ballColor: C.secondary },
-    { z: 0.0, fn: easeOutCubic, color: C.white, ballColor: C.ink },
-    { z: 0.95, fn: easeOutBack, color: C.white, ballColor: C.accent }
+    { z: -0.95, fn: (p: number) => p, ballColor: C.teal },
+    { z: 0.0, fn: easeOutCubic, ballColor: C.cobalt },
+    { z: 0.95, fn: easeOutBack, ballColor: C.coral }
   ];
 
   const startX = -2.05;
@@ -207,20 +190,6 @@ function easing(): Demo {
   const movers: { group: THREE.Group; sh: THREE.Mesh; fn: (p: number) => number; z: number }[] = [];
 
   for (const lane of lanes) {
-    // 3D grooved rail
-    const rail = new THREE.Mesh(
-      new RoundedBoxGeometry(4.5, 0.1, 0.48, 2, 0.03),
-      mat(C.surfaceDeep, { basic: true })
-    );
-    rail.position.set(-0.05, 0.05, lane.z);
-    rail.userData.noOutline = true;
-    scene.add(rail);
-
-    // Target gate pin at endX
-    const targetPin = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.45, 8), mat(lane.ballColor, { basic: true }));
-    targetPin.position.set(endX, 0.24, lane.z - 0.24);
-    scene.add(targetPin);
-
     // Floating 3D curve preview ribbon rising along each lane
     const curvePts: THREE.Vector3[] = [];
     for (let i = 0; i <= 32; i += 1) {
@@ -230,13 +199,13 @@ function easing(): Demo {
       curvePts.push(new THREE.Vector3(x, y, lane.z - 0.24));
     }
     const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 32, 0.024, 6, false),
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 32, 0.026, 6, false),
       mat(lane.ballColor, { basic: true })
     );
     tube.userData.noOutline = true;
     scene.add(tube);
 
-    // Tactile 3D puck/cube mover
+    // Tactile 3D toy cube mover
     const group = new THREE.Group();
     const block = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 3, 0.08), mat(lane.ballColor));
     block.position.y = 0.21;
@@ -255,9 +224,9 @@ function easing(): Demo {
     for (const m of movers) {
       const eased = m.fn(move);
       const x = startX + eased * (endX - startX);
-      m.group.position.set(x, 0.1, m.z);
+      m.group.position.set(x, 0.0, m.z);
       m.group.rotation.y = eased * Math.PI * 0.5;
-      m.sh.position.set(x, 0.105, m.z);
+      m.sh.position.set(x, 0.01, m.z);
     }
   };
 
@@ -265,19 +234,19 @@ function easing(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 14 Screen shake — Heavy meteor/hammer slamming a 3D stacked tower   */
+/* 14 Screen shake — Heavy coral orb slamming a colorful toy tower     */
 /* ------------------------------------------------------------------ */
 function screenShake(): Demo {
   const { scene, camera } = studio({ pos: [1.4, 2.7, 7.8], look: [0, 0.75, 0], fov: 27 });
   slab(scene, { w: 4.8, d: 3.0, r: 0.36 });
 
-  // Clean 3D stacked tower with alternating tones so silhouettes pop
+  // Colorful 3D stacked toy-block tower
   const tower = new THREE.Group();
   const blockDefs = [
-    { size: 0.96, h: 0.42, color: C.white },
-    { size: 0.78, h: 0.42, color: C.stone },
-    { size: 0.6, h: 0.42, color: C.white },
-    { size: 0.36, h: 0.36, color: C.ink }
+    { size: 0.96, h: 0.42, color: C.cobalt },
+    { size: 0.78, h: 0.42, color: C.teal },
+    { size: 0.6, h: 0.42, color: C.gold },
+    { size: 0.36, h: 0.36, color: C.emerald }
   ];
   let curY = 0;
   for (const b of blockDefs) {
@@ -289,15 +258,15 @@ function screenShake(): Demo {
   tower.position.set(0.65, 0, -0.15);
   scene.add(tower);
 
-  // Heavy vermilion wrecking orb
-  const ball = sphere(0.38, C.accent);
+  // Heavy coral wrecking orb
+  const ball = sphere(0.38, C.coral);
   scene.add(ball);
   const ballShadow = shadow(scene, -1.2, 0.15, 0.36, 1.0);
 
-  // Concentric shockwave rings on the plinth
-  const shock1 = ring(0.55, C.accent, 0.95);
+  // Concentric marigold & coral shockwave rings on the plinth
+  const shock1 = ring(0.55, C.coral, 0.95);
   shock1.position.set(0.15, 0.015, 0.05);
-  const shock2 = ring(0.85, C.accent, 0.55);
+  const shock2 = ring(0.85, C.gold, 0.7);
   shock2.position.set(0.15, 0.015, 0.05);
   scene.add(shock1, shock2);
 
@@ -305,41 +274,26 @@ function screenShake(): Demo {
   const meterBg = new THREE.Mesh(new RoundedBoxGeometry(0.16, 1.3, 0.16, 2, 0.03), mat(C.surfaceDeep));
   meterBg.position.set(-1.95, 0.65, -0.85);
   scene.add(meterBg);
-  const meterFill = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.24, 0.18), mat(C.accent, { basic: true }));
+  const meterFill = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.24, 0.18), mat(C.coral, { basic: true }));
   meterFill.position.set(-1.95, 0.03, -0.85);
   meterFill.userData.noOutline = true;
   scene.add(meterFill);
 
-  // Floating tilted camera viewfinder corner brackets showing the screen itself shaking!
+  // Floating tilted camera viewfinder brackets showing the screen shaking!
   const vfGroup = new THREE.Group();
   vfGroup.position.set(0.1, 0.92, 1.35);
   const vfFrame = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.6, 2.0)),
-    new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.72, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.cobalt, transparent: true, opacity: 0.8, toneMapped: false })
   );
   const vfGhost = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.6, 2.0)),
-    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.85, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.coral, transparent: true, opacity: 0.9, toneMapped: false })
   );
   vfGhost.position.set(0.14, -0.09, 0.02);
   vfGhost.rotation.z = -0.045;
   vfGroup.add(vfFrame, vfGhost);
   scene.add(vfGroup);
-
-  // Curved vermilion shake-motion lines beside the tower
-  for (const side of [-1, 1]) {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 12; i += 1) {
-      const a = -0.6 + (i / 12) * 1.2;
-      pts.push(new THREE.Vector3(0.65 + side * (0.72 + Math.cos(a) * 0.14), 1.05 + Math.sin(a) * 0.45, -0.15));
-    }
-    const arc = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.02, 6, false),
-      mat(C.accent, { basic: true })
-    );
-    arc.userData.noOutline = true;
-    scene.add(arc);
-  }
 
   const base = camera.position.clone();
   const look = new THREE.Vector3(0, 0.72, 0);
@@ -374,7 +328,7 @@ function screenShake(): Demo {
     shock1.scale.setScalar(0.5 + (1 - flash) * 1.4);
     shock2.scale.setScalar(0.4 + (1 - flash) * 1.9);
     (shock1.material as THREE.MeshBasicMaterial).opacity = flash * 0.95;
-    (shock2.material as THREE.MeshBasicMaterial).opacity = flash * 0.5;
+    (shock2.material as THREE.MeshBasicMaterial).opacity = flash * 0.6;
 
     vfGhost.position.set(0.12 + power * 0.12, -0.07 - power * 0.06, 0.02);
     vfGhost.rotation.z = -0.035 - power * 0.05;
@@ -387,44 +341,36 @@ function screenShake(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 15 Squash and stretch — Playful 3D hopping blob/ball on round plinth*/
+/* 15 Squash and stretch — Playful bouncing coral toy ball on plinth   */
 /* ------------------------------------------------------------------ */
 function squashStretch(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.9, 0] });
-  roundPlinth(scene, { r: 2.1, thickness: 0.26 });
+  roundPlinth(scene, { r: 2.1, thickness: 0.36 });
 
-  // Sleek minimalist vermilion ceramic orb with volume-preserving squash & stretch
+  // Tactile coral toy orb with volume-preserving squash & stretch
   const jumper = new THREE.Group();
-  const body = sphere(0.52, C.accent);
+  const body = sphere(0.52, C.coral);
   body.position.y = 0.52;
   jumper.add(body);
   scene.add(jumper);
 
-  // Clean translucent stretched motion-echo silhouette trailing vertically to show stretch vs squash in 1 frame
+  // Translucent warm-gold stretched motion-echo silhouette trailing vertically
   const echo = new THREE.Mesh(
     new THREE.SphereGeometry(0.46, 24, 18),
-    mat(C.accent, { basic: true, opacity: 0.2 })
+    mat(C.gold, { basic: true, opacity: 0.28 })
   );
   echo.userData.noOutline = true;
   echo.scale.set(0.76, 1.48, 0.76);
   echo.position.set(0, 1.38, 0);
   scene.add(echo);
 
-  // Crisp subtle vertical bounce guide line
-  const guide = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.04, 0), new THREE.Vector3(0, 2.05, 0)]),
-    new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.22, toneMapped: false })
-  );
-  scene.add(guide);
-
   const sh = shadow(scene, 0, 0, 0.58, 1.15);
-  const landRing = ring(0.78, C.accent, 0.9);
+  const landRing = ring(0.78, C.gold, 0.95);
   landRing.position.y = 0.018;
   scene.add(landRing);
 
   const update = (t: number) => {
     const cycle = 1.65;
-    // Offset so capture frame catches dramatic ground-impact squash while echo hovers stretched above
     const p = ((t + 1.12) % cycle) / cycle;
     const bounce = Math.sin(Math.PI * p);
     const height = 1.35 * bounce;
@@ -437,7 +383,6 @@ function squashStretch(): Demo {
     jumper.position.set(0, height, 0);
     jumper.scale.set(sxz, sy, sxz);
 
-    // Trailing motion echo shows the opposite phase (stretched high when orb squashes low)
     const pEcho = (p + 0.28) % 1;
     const hEcho = 0.52 + 1.18 * Math.sin(Math.PI * pEcho);
     const vyEcho = Math.cos(Math.PI * pEcho);
@@ -449,46 +394,46 @@ function squashStretch(): Demo {
     sh.scale.setScalar(sxz * (1 - height * 0.25));
     landRing.visible = landing > 0.08;
     landRing.scale.setScalar(0.82 + (1 - landing) * 0.72);
-    (landRing.material as THREE.MeshBasicMaterial).opacity = landing * 0.88;
+    (landRing.material as THREE.MeshBasicMaterial).opacity = landing * 0.92;
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 16 Camera deadzone — 3/4 isometric world board + glowing camera box */
+/* 16 Camera deadzone — 3/4 isometric forest board + glowing box       */
 /* ------------------------------------------------------------------ */
 function cameraDeadzone(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0.4, 5.2, 6.2], look: [0, 0.2, 0] });
-  slab(scene, { w: 5.5, d: 3.6, r: 0.36, color: C.surface });
+  slab(scene, { w: 5.5, d: 3.6, r: 0.36 });
 
-  // Miniature 3D world landmarks (trees & cottages) so camera pan is obvious
+  // Lush miniature emerald & mint pine landmarks
   const treeCoords: [number, number][] = [
-    [-2.1, -1.2], [-1.6, 1.1], [1.9, -1.1], [2.1, 1.0], [0.2, -1.3], [-0.4, 1.25]
+    [-2.05, -1.15], [2.05, 1.05]
   ];
-  for (const [tx, tz] of treeCoords) {
-    const tree = miniTree(0.65, 2, 10, C.white);
+  treeCoords.forEach(([tx, tz], i) => {
+    const tree = miniTree(0.7, 3, 10, i % 2 === 0 ? C.emerald : C.mint);
     tree.position.set(tx, 0, tz);
     scene.add(tree);
-  }
+  });
 
-  // Hero explorer pawn
-  const hero = pawn({ bodyColor: C.accent, headColor: C.white, accent: true, scale: 0.75 });
+  // Hero coral explorer pawn
+  const hero = pawn({ bodyColor: C.coral, headColor: C.white, accent: true, scale: 0.75 });
   scene.add(hero);
   const heroSh = shadow(scene, 0, 0, 0.22, 1.0);
 
-  // Outer camera viewport frame (crisp ink corners)
+  // Outer camera viewport frame (crisp cobalt)
   const camFrame = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(3.2, 0.04, 2.1)),
-    new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.75, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.cobalt, transparent: true, opacity: 0.9, toneMapped: false })
   );
   camFrame.position.y = 0.04;
   scene.add(camFrame);
 
-  // Inner deadzone box (bold vermilion outline + subtle tint)
+  // Inner deadzone box (warm marigold tint + coral border)
   const dzFill = new THREE.Mesh(
     new THREE.PlaneGeometry(1.35, 0.92),
-    mat(C.accent, { basic: true, opacity: 0.14 })
+    mat(C.gold, { basic: true, opacity: 0.22 })
   );
   dzFill.rotation.x = -Math.PI / 2;
   dzFill.position.y = 0.025;
@@ -497,7 +442,7 @@ function cameraDeadzone(): Demo {
 
   const dzEdge = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.35, 0.04, 0.92)),
-    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.95, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.coral, transparent: true, opacity: 0.98, toneMapped: false })
   );
   dzEdge.position.y = 0.045;
   scene.add(dzEdge);
@@ -523,30 +468,30 @@ function cameraDeadzone(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 17 Input buffering — Properly framed 3D jump pad + glowing timer bar*/
+/* 17 Input buffering — Cobalt jump pad + coral arcade button + timer  */
 /* ------------------------------------------------------------------ */
 function inputBuffering(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.95, 0] });
   slab(scene, { w: 5.0, d: 2.8, r: 0.36 });
 
-  // Raised springboard landing pad in center
-  const pad = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.24, 1.5, 3, 0.06), mat(C.stone));
+  // Raised cobalt springboard landing pad in center
+  const pad = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.24, 1.5, 3, 0.06), mat(C.cobalt));
   pad.position.set(0.35, 0.12, 0);
   scene.add(pad);
 
-  const hero = pawn({ bodyColor: C.white, accent: false, scale: 0.95 });
+  const hero = pawn({ bodyColor: C.coral, accent: true, scale: 0.95 });
   scene.add(hero);
   const heroSh = shadow(scene, 0.35, 0, 0.26, 1.0);
 
-  // Expanding vermilion "early press!" pulse ring around hero in mid-air
-  const pressRing = ring(0.42, C.accent, 0.92);
+  // Expanding marigold "early press!" pulse ring around hero in mid-air
+  const pressRing = ring(0.42, C.gold, 0.95);
   scene.add(pressRing);
 
-  // Tactile 3D button + countdown buffer gauge on the left
-  const btnBase = new THREE.Mesh(new RoundedBoxGeometry(0.85, 0.16, 0.85, 2, 0.05), mat(C.ink));
+  // Tactile 3D arcade button on the left
+  const btnBase = new THREE.Mesh(new RoundedBoxGeometry(0.85, 0.16, 0.85, 2, 0.05), mat(C.cobalt));
   btnBase.position.set(-1.55, 0.08, 0.2);
   scene.add(btnBase);
-  const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.16, 20), mat(C.accent));
+  const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.16, 20), mat(C.coral));
   btnCap.position.set(-1.55, 0.22, 0.2);
   scene.add(btnCap);
 
@@ -554,7 +499,7 @@ function inputBuffering(): Demo {
   const barBack = new THREE.Mesh(new RoundedBoxGeometry(0.2, 1.35, 0.2, 2, 0.04), mat(C.surfaceDeep));
   barBack.position.set(-1.55, 0.72, -0.65);
   scene.add(barBack);
-  const barFill = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.28, 0.22), mat(C.accent, { basic: true }));
+  const barFill = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.28, 0.22), mat(C.gold, { basic: true }));
   barFill.position.set(-1.55, 0.08, -0.65);
   barFill.userData.noOutline = true;
   scene.add(barFill);
@@ -565,15 +510,14 @@ function inputBuffering(): Demo {
     new THREE.Vector3(0.05, 0.92, 0)
   ]);
   const wireTube = new THREE.Mesh(
-    new THREE.TubeGeometry(wireCurve, 24, 0.022, 6, false),
-    mat(C.accent, { basic: true })
+    new THREE.TubeGeometry(wireCurve, 24, 0.025, 6, false),
+    mat(C.gold, { basic: true })
   );
   wireTube.userData.noOutline = true;
   scene.add(wireTube);
 
   const update = (t: number) => {
     const cycle = 2.8;
-    // Aligned so capture frame catches the early press right before landing with active glowing buffer gauge
     const tc = (t + 0.78) % cycle;
     const landAt = 1.05;
     const pressAt = 0.72;
@@ -612,19 +556,13 @@ function inputBuffering(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 18 Acceleration and friction — 3D tracks: instant snap vs smooth car*/
+/* 18 Acceleration and friction — Road + bell speed arch + coral car   */
 /* ------------------------------------------------------------------ */
 function acceleration(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.6, 7.6], look: [0, 0.52, 0] });
   slab(scene, { w: 5.4, d: 3.1, r: 0.36 });
 
-  // Single wide curved road strip + back velocity-curve arch so this reads completely differently from Delta time!
-  const road = new THREE.Mesh(new RoundedBoxGeometry(4.75, 0.05, 1.35, 2, 0.02), mat(C.surfaceDeep, { basic: true }));
-  road.position.set(0, 0.025, 0.35);
-  road.userData.noOutline = true;
-  scene.add(road);
-
-  // Bell-shaped speed-profile arch behind the track showing ramp-up (acceleration) -> peak -> bleed-off (friction)
+  // Bell-shaped speed-profile arch in bright cobalt showing ramp-up -> peak -> friction bleed-off
   const archPts = Array.from({ length: 32 }, (_, i) => {
     const s = i / 31;
     const x = -2.05 + s * 4.1;
@@ -632,26 +570,18 @@ function acceleration(): Demo {
     return new THREE.Vector3(x, y, -0.68);
   });
   const archTube = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 32, 0.032, 8, false),
-    mat(C.accent, { basic: true })
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 32, 0.036, 8, false),
+    mat(C.cobalt, { basic: true })
   );
   archTube.userData.noOutline = true;
   scene.add(archTube);
 
-  // Twin dark braking skid marks on the right half (friction bleeding off speed)
-  for (const zOff of [-0.16, 0.16]) {
-    const skid = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.02, 0.065), mat(C.ink, { basic: true, opacity: 0.65 }));
-    skid.position.set(1.15, 0.055, 0.35 + zOff);
-    skid.userData.noOutline = true;
-    scene.add(skid);
-  }
-
-  const smoothCar = miniCar(C.accent, 1.18);
+  const smoothCar = miniCar(C.coral, 1.18);
   scene.add(smoothCar);
   const shCar = shadow(scene, 0, 0.35, 0.46, 1.0);
 
   const skidPips = Array.from({ length: 10 }, () => {
-    const pip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.36), mat(C.accent, { basic: true, own: true }));
+    const pip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.36), mat(C.gold, { basic: true, own: true }));
     pip.userData.noOutline = true;
     scene.add(pip);
     return pip;
@@ -673,14 +603,14 @@ function acceleration(): Demo {
     const x = smoothPos(tc);
     const xNext = smoothPos(tc + 0.04);
     const vel = (xNext - x) / 0.04;
-    smoothCar.position.set(x, 0.05, 0.35);
+    smoothCar.position.set(x, 0.0, 0.35);
     smoothCar.rotation.z = clamp(-vel * 0.04, -0.18, 0.18);
     shCar.position.set(x, 0.055, 0.35);
 
     skidPips.forEach((pip, i) => {
       const px = smoothPos(Math.max(0, tc - i * 0.065));
       pip.position.set(px - 0.2, 0.07, 0.35);
-      const opacity = 0.78 * (1 - i / 10);
+      const opacity = 0.85 * (1 - i / 10);
       (pip.material as THREE.MeshBasicMaterial).opacity = opacity;
       (pip.material as THREE.MeshBasicMaterial).transparent = true;
       pip.scale.setScalar(1.1 - i * 0.09);
@@ -691,47 +621,49 @@ function acceleration(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 19 Hit stop — 3D dueling pawns clashing swords with vermilion burst */
+/* 19 Hit stop — Dueling cobalt & emerald pawns + marigold clash burst */
 /* ------------------------------------------------------------------ */
 function hitStop(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.1, 3.0, 7.6], look: [0, 0.78, 0] });
-  roundPlinth(scene, { r: 2.25, thickness: 0.26 });
+  roundPlinth(scene, { r: 2.25, thickness: 0.36 });
 
-  const attacker = pawn({ bodyColor: C.white, accent: false, scale: 1.0, facing: 0 });
+  const attacker = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0, facing: 0 });
   attacker.position.set(-1.05, 0, 0);
   scene.add(attacker);
   shadow(scene, -1.05, 0, 0.34, 1.0);
 
-  const defender = pawn({ bodyColor: C.stone, accent: false, scale: 1.0, facing: Math.PI });
+  const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
   defender.position.set(0.95, 0, 0);
   scene.add(defender);
   const defShadow = shadow(scene, 0.95, 0, 0.34, 1.0);
 
-  // Two miniature swords clashing at the center
-  const makeSword = (dir: number) => {
+  const makeSword = (dir: number, guardColor: number) => {
     const pivot = new THREE.Group();
-    const blade = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.08, 0.05, 2, 0.02), mat(C.ink));
+    const blade = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.08, 0.05, 2, 0.02), mat(C.white));
     blade.position.x = dir * 0.54;
     pivot.add(blade);
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.26, 0.1, 2, 0.02), mat(C.accent));
+    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.26, 0.1, 2, 0.02), mat(guardColor));
     guard.position.x = dir * 0.06;
     pivot.add(guard);
     return pivot;
   };
-  const swordA = makeSword(1);
+  const swordA = makeSword(1, C.gold);
   swordA.position.set(-0.82, 0.55, 0.14);
   scene.add(swordA);
 
-  const swordB = makeSword(-1);
+  const swordB = makeSword(-1, C.coral);
   swordB.position.set(0.72, 0.55, 0.14);
   scene.add(swordB);
 
-  // Dramatic vermilion impact starburst spikes + flying sparks
+  // Dramatic marigold & coral impact starburst spikes
   const burstGroup = new THREE.Group();
   burstGroup.position.set(-0.05, 0.92, 0.18);
   for (let i = 0; i < 8; i += 1) {
     const a = (i / 8) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.55, 4), mat(C.accent, { basic: true }));
+    const spike = new THREE.Mesh(
+      new THREE.ConeGeometry(0.085, 0.55, 4),
+      mat(i % 2 === 0 ? C.gold : C.coral, { basic: true })
+    );
     spike.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0);
     spike.rotation.z = a - Math.PI / 2;
     spike.userData.noOutline = true;
@@ -739,25 +671,18 @@ function hitStop(): Demo {
   }
   scene.add(burstGroup);
 
-  // Crisp floating pause symbol (||) above the impact clash during freeze frames
+  // Crisp floating coral pause symbol (||) above the impact clash
   const pauseGroup = new THREE.Group();
   pauseGroup.position.set(-0.05, 1.82, 0.18);
   for (const px of [-0.14, 0.14]) {
-    const bar = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.44, 0.09, 2, 0.03), mat(C.ink));
+    const bar = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.44, 0.09, 2, 0.03), mat(C.coral));
     bar.position.x = px;
     pauseGroup.add(bar);
   }
   scene.add(pauseGroup);
 
-  const sparks = Array.from({ length: 14 }, () => {
-    const s = sphere(0.045, C.accent);
-    scene.add(s);
-    return s;
-  });
-
   const update = (t: number) => {
     const cycle = 2.8;
-    // Aligned so capture frame lands dead-center in the hit-stop freeze window!
     const tc = (t + 0.35) % cycle;
     const contact = 0.7;
     const freeze = 0.48;
@@ -786,57 +711,42 @@ function hitStop(): Demo {
     const burstScale = frozen ? 1.05 + Math.sin(t * 28) * 0.08 : clamp(1 - (tc - contact - freeze) / 0.22);
     burstGroup.scale.setScalar(Math.max(0.01, burstScale));
 
-    const since = tc > contact ? tc - contact : 0;
-    sparks.forEach((spark, i) => {
-      const a = (i / sparks.length) * Math.PI * 2 + 0.3;
-      const spd = 1.3 + hash(i * 5.3) * 1.1;
-      spark.position.set(
-        -0.05 + Math.cos(a) * spd * since,
-        0.92 + Math.sin(a) * spd * since - 2.6 * since * since,
-        0.18 + (hash(i * 7.1) - 0.5) * 0.6
-      );
-      spark.visible = tc > contact && spark.position.y > 0.04;
-      spark.scale.setScalar(clamp(1 - since * 1.1, 0.2, 1));
-    });
+
   };
 
   return createDemo(scene, camera, update);
 }
 
 /* ------------------------------------------------------------------ */
-/* 20 Invincibility frames — 3D hero knocked back with shield & hearts */
+/* 20 Invincibility frames — Cobalt hero in turquoise shield + hearts  */
 /* ------------------------------------------------------------------ */
 function invincibility(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.1, 7.6], look: [0, 0.75, 0] });
   slab(scene, { w: 5.2, d: 3.0, r: 0.36 });
 
-  const hero = pawn({ bodyColor: C.white, accent: false, scale: 1.0 });
+  const hero = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0 });
   scene.add(hero);
   const heroSh = shadow(scene, -0.7, 0, 0.32, 1.0);
 
-  // Translucent glowing vermilion invincibility force-field dome + ring
+  // Translucent glowing turquoise invincibility force-field dome + ring
   const shieldDome = new THREE.Mesh(
     new THREE.SphereGeometry(0.68, 22, 16),
-    new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, opacity: 0.16, depthWrite: false, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: C.teal, transparent: true, opacity: 0.24, depthWrite: false, toneMapped: false })
   );
   shieldDome.userData.noOutline = true;
   scene.add(shieldDome);
 
-  const shieldRing = ring(0.72, C.accent, 0.9);
+  const shieldRing = ring(0.72, C.teal, 0.95);
   scene.add(shieldRing);
 
-  // Spiky ink hazard cannonball rolling in from the right
-  const hazard = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), mat(C.ink));
+  // Spiky coral & ink hazard cannonballs rolling in from the right
+  const hazard = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), mat(C.coral));
   scene.add(hazard);
   const hazardSh = shadow(scene, 1.6, 0, 0.24, 1.0);
 
-  // Second follow-up projectile passing harmlessly through the invincible hero!
-  const hazard2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), mat(C.secondary));
-  scene.add(hazard2);
-
-  // 3 floating 3D heart/health pips above the hero's side
+  // 3 floating coral heart/health pips above the hero's side
   const hearts = [0, 1, 2].map((i) => {
-    const pip = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 2, 0.04), mat(C.accent, { own: true }));
+    const pip = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 2, 0.04), mat(C.coral, { own: true }));
     pip.position.set(-1.85 + i * 0.38, 1.68, -0.45);
     scene.add(pip);
     return pip;
@@ -847,18 +757,12 @@ function invincibility(): Demo {
     const tc = (t + 0.35) % cycle;
     const hitAt = 0.55;
 
-    // Continuous stream of two spiky hazards approaching & passing through during i-frames
     const hx1 = 2.1 - ((tc * 1.95) % 4.3);
     hazard.position.set(hx1, 0.46, 0);
     hazard.rotation.z = tc * 5;
     hazard.visible = true;
     hazardSh.position.set(hx1, 0.01, 0);
     hazardSh.visible = true;
-
-    const hx2 = 2.1 - (((tc + 1.15) * 1.95) % 4.3);
-    hazard2.position.set(hx2, 0.52, 0.12);
-    hazard2.rotation.z = tc * 6;
-    hazard2.visible = true;
 
     const damaged = tc >= hitAt;
     const since = tc - hitAt;
@@ -868,7 +772,6 @@ function invincibility(): Demo {
     const px = -0.65 - knock;
     hero.position.set(px, 0, 0);
     hero.rotation.z = damaged && since < 0.28 ? 0.24 : 0;
-    // Crisp i-frame pulse: hero stays clearly visible inside shield while shimmering
     hero.visible = true;
     const blinkOn = !invincible || Math.floor(since * 8) % 2 === 0;
     hero.scale.setScalar(blinkOn ? 1.0 : 0.93);
@@ -885,7 +788,7 @@ function invincibility(): Demo {
     hearts.forEach((h, i) => {
       const lost = damaged && i === 2;
       h.scale.setScalar(lost ? 0.55 : 1);
-      (h.material as THREE.MeshBasicMaterial).color.setHex(lost ? C.surfaceDeep : C.accent);
+      (h.material as THREE.MeshToonMaterial).color.setHex(lost ? C.surfaceDeep : C.coral);
     });
   };
 

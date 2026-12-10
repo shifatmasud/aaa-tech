@@ -10,7 +10,6 @@ import {
   hash,
   lineMat,
   mat,
-  miniTree,
   noise1,
   pawn,
   polyline,
@@ -24,20 +23,20 @@ import {
 const UP = new THREE.Vector3(0, 1, 0);
 
 /* ------------------------------------------------------------------ */
-/* 21 Object pooling — 3D miniature cannon + closed-loop recycle tray  */
+/* 21 Object pooling — Colorful cannon + closed-loop recycle tray      */
 /* ------------------------------------------------------------------ */
 function objectPooling(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.4, 3.6, 7.6], look: [0, 0.45, 0] });
   slab(scene, { w: 5.4, d: 3.1, r: 0.36 });
 
-  // Cute 3D turret cannon on left
-  const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.24, 18), mat(C.stone));
+  // Cute cobalt & coral 3D turret cannon on left
+  const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.24, 18), mat(C.cobalt));
   turretBase.position.set(-1.85, 0.12, 0.3);
   scene.add(turretBase);
-  const turretBody = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.42, 0.5, 2, 0.08), mat(C.ink));
+  const turretBody = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.42, 0.5, 2, 0.08), mat(C.coral));
   turretBody.position.set(-1.85, 0.42, 0.3);
   scene.add(turretBody);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.56, 14), mat(C.white));
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.56, 14), mat(C.gold));
   barrel.rotation.z = -Math.PI / 2;
   barrel.position.set(-1.42, 0.44, 0.3);
   scene.add(barrel);
@@ -46,18 +45,7 @@ function objectPooling(): Demo {
   const targetWall = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.95, 1.15, 2, 0.05), mat(C.white));
   targetWall.position.set(1.95, 0.475, 0.3);
   scene.add(targetWall);
-  const bullseye = ring(0.28, C.accent, 0.9);
-  bullseye.rotation.x = 0;
-  bullseye.rotation.y = -Math.PI / 2;
-  bullseye.position.set(1.81, 0.46, 0.3);
-  scene.add(bullseye);
-
-  // Back recycle conveyor tray (the preallocated pool!)
-  const poolTray = new THREE.Mesh(new RoundedBoxGeometry(3.7, 0.14, 0.72, 2, 0.04), mat(C.surfaceDeep));
-  poolTray.position.set(0.05, 0.07, -0.82);
-  scene.add(poolTray);
-
-  // Closed-loop conveyor guide rails (shoot front -> loop back into pool tray!)
+  // Closed-loop conveyor guide rails
   const loopCurve = new THREE.CatmullRomCurve3(
     [
       new THREE.Vector3(-1.25, 0.44, 0.3),
@@ -71,12 +59,12 @@ function objectPooling(): Demo {
     ],
     true
   );
-  scene.add(polyline(loopCurve.getPoints(64), C.accent, 0.65));
+  scene.add(polyline(loopCurve.getPoints(64), C.gold, 0.85));
 
-  // 7 reusable vermilion capsule projectiles riding the closed loop (never destroyed!)
+  // 7 reusable marigold/coral capsule projectiles riding the closed loop
   const count = 7;
   const bullets = Array.from({ length: count }, () => {
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.22, 6, 12), mat(C.accent));
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.22, 6, 12), mat(C.gold, { own: true }));
     mesh.rotation.z = Math.PI / 2;
     scene.add(mesh);
     return mesh;
@@ -93,9 +81,9 @@ function objectPooling(): Demo {
       bullets[i].position.copy(pos);
       const dir = next.clone().sub(pos).normalize();
       bullets[i].quaternion.setFromUnitVectors(UP, dir);
-      // Slight scale dim while resting in the recycle tray
       const inFlight = pos.z > 0.0;
       bullets[i].scale.setScalar(inFlight ? 1.05 : 0.85);
+      (bullets[i].material as THREE.MeshToonMaterial).color.setHex(inFlight ? C.coral : C.gold);
     }
   };
 
@@ -103,7 +91,7 @@ function objectPooling(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 22 Finite state machine — 3D stage + 4 illuminated state pedestals  */
+/* 22 Finite state machine — 4 colorful state pedestals + cobalt hero  */
 /* ------------------------------------------------------------------ */
 function stateMachine(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.3, 7.6], look: [0, 0.65, 0] });
@@ -116,11 +104,11 @@ function stateMachine(): Demo {
     [0.58, -0.96],
     [1.75, -0.78]
   ];
-  const nodes = nodeCoords.map(([x, z]) => {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 20), mat(C.stone));
+  const nodeColors = [C.teal, C.emerald, C.gold, C.coral];
+  const nodes = nodeCoords.map(([x, z], idxNode) => {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 20), mat(C.cobalt));
     base.position.set(x, 0.07, z);
     scene.add(base);
-    const idxNode = nodeCoords.findIndex((c) => c[0] === x && c[1] === z);
     const iconGeo =
       idxNode === 0
         ? new THREE.CylinderGeometry(0.16, 0.16, 0.18, 16)
@@ -129,37 +117,28 @@ function stateMachine(): Demo {
           : idxNode === 2
             ? new THREE.OctahedronGeometry(0.2, 0)
             : new THREE.BoxGeometry(0.26, 0.26, 0.26);
-    const orb = new THREE.Mesh(iconGeo, mat(C.white, { own: true }));
+    const orb = new THREE.Mesh(iconGeo, mat(nodeColors[idxNode], { own: true }));
     orb.position.set(x, 0.44, z);
     scene.add(orb);
-    const halo = ring(0.42, C.accent, 0.9);
+    const halo = ring(0.42, nodeColors[idxNode], 0.95);
     halo.position.set(x, 0.22, z);
     scene.add(halo);
-    return { orb, halo, x, z };
+    return { orb, halo, x, z, col: nodeColors[idxNode] };
   });
 
-  // Wires connecting the 4 states in sequence
-  for (let i = 0; i < 3; i += 1) {
-    const a = nodeCoords[i];
-    const b = nodeCoords[i + 1];
-    scene.add(
-      polyline([new THREE.Vector3(a[0], 0.44, a[1]), new THREE.Vector3(b[0], 0.44, b[1])], C.secondary, 0.65)
-    );
-  }
-
-  // Hero pawn performing each state on the foreground stage
-  const hero = pawn({ bodyColor: C.white, accent: false, scale: 0.96 });
+  // Cobalt hero pawn performing each state on the foreground stage
+  const hero = pawn({ bodyColor: C.cobalt, accent: false, scale: 0.96 });
   scene.add(hero);
   const heroSh = shadow(scene, 0, 0.55, 0.3, 1.0);
 
-  // Little sword prop for Attack state
-  const sword = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.08, 0.05, 2, 0.02), mat(C.accent));
+  // Coral-and-gold sword prop for Attack state
+  const sword = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.08, 0.05, 2, 0.02), mat(C.coral));
   sword.position.set(0.48, 0.45, 0.12);
   hero.add(sword);
 
   // Active tether line connecting hero to the currently active state node
   const tetherGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-  const tether = new THREE.Line(tetherGeo, lineMat(C.accent, 0.85));
+  const tether = new THREE.Line(tetherGeo, lineMat(C.gold, 0.95));
   scene.add(tether);
 
   const update = (t: number) => {
@@ -204,8 +183,8 @@ function stateMachine(): Demo {
 
     nodes.forEach((n, i) => {
       const active = i === state;
-      (n.orb.material as THREE.MeshToonMaterial).color.setHex(active ? C.accent : C.stone);
-      n.orb.scale.setScalar(active ? 1.25 : 0.9);
+      (n.orb.material as THREE.MeshToonMaterial).color.setHex(active ? n.col : C.stone);
+      n.orb.scale.setScalar(active ? 1.28 : 0.88);
       n.halo.visible = active;
       n.halo.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
     });
@@ -221,13 +200,13 @@ function stateMachine(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 23 Hitbox and hurtbox — 3D fighters + bold red hitbox vs ink box    */
+/* 23 Hitbox and hurtbox — Cobalt vs emerald fighters + coral hitbox   */
 /* ------------------------------------------------------------------ */
 function hitbox(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.65, 0] });
   slab(scene, { w: 5.2, d: 3.0, r: 0.36 });
 
-  const attacker = pawn({ bodyColor: C.white, accent: false, scale: 1.0, facing: 0 });
+  const attacker = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0, facing: 0 });
   attacker.position.set(-1.15, 0, 0);
   scene.add(attacker);
   shadow(scene, -1.15, 0, 0.32, 1.0);
@@ -235,45 +214,46 @@ function hitbox(): Demo {
   // Sword held by attacker
   const swordPivot = new THREE.Group();
   swordPivot.position.set(-0.92, 0.56, 0.14);
-  const blade = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.09, 0.06, 2, 0.02), mat(C.ink));
+  const blade = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.09, 0.06, 2, 0.02), mat(C.white));
   blade.position.x = 0.58;
   swordPivot.add(blade);
   scene.add(swordPivot);
 
-  const defender = pawn({ bodyColor: C.stone, accent: false, scale: 1.0, facing: Math.PI });
+  const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
   defender.position.set(1.05, 0, 0);
   scene.add(defender);
   shadow(scene, 1.05, 0, 0.32, 1.0);
 
-  // Crisp charcoal hurtbox cage around defender
+  // Crisp cobalt hurtbox cage around defender
   const hurtFill = new THREE.Mesh(
     new THREE.BoxGeometry(0.76, 1.18, 0.72),
-    new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.08, depthWrite: false, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: C.cobalt, transparent: true, opacity: 0.14, depthWrite: false, toneMapped: false })
   );
   hurtFill.userData.noOutline = true;
   scene.add(hurtFill);
 
   const hurtEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(0.76, 1.18, 0.72)),
-    new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.85, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.cobalt, transparent: true, opacity: 0.92, toneMapped: false })
   );
   scene.add(hurtEdges);
 
-  // Bold translucent vermilion hitbox volume on the sword swing!
+  // Bold translucent coral hitbox volume on the sword swing!
   const hitFill = new THREE.Mesh(
     new THREE.BoxGeometry(1.05, 0.75, 0.72),
-    new THREE.MeshBasicMaterial({ color: C.accent, transparent: true, opacity: 0.24, depthWrite: false, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: C.coral, transparent: true, opacity: 0.26, depthWrite: false, toneMapped: false })
   );
   hitFill.userData.noOutline = true;
   scene.add(hitFill);
 
   const hitEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.05, 0.75, 0.72)),
-    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.98, toneMapped: false })
+    new THREE.LineBasicMaterial({ color: C.coral, transparent: true, opacity: 0.98, toneMapped: false })
   );
   scene.add(hitEdges);
 
-  const overlapSpark = sphere(0.16, C.accent);
+  const overlapSpark = sphere(0.17, C.gold, { basic: true });
+  overlapSpark.userData.noOutline = true;
   scene.add(overlapSpark);
 
   const update = (t: number) => {
@@ -311,11 +291,11 @@ function hitbox(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 24 A* pathfinding — 3D isometric extruded maze + vermilion ribbon   */
+/* 24 A* pathfinding — Cobalt toy maze + coral ribbon + marigold path  */
 /* ------------------------------------------------------------------ */
 function pathfinding(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [2.5, 4.4, 6.2], look: [0, 0.22, 0] });
-  roundPlinth(scene, { r: 2.38, thickness: 0.24 });
+  roundPlinth(scene, { r: 2.38, thickness: 0.36 });
 
   const cols = 7;
   const rows = 5;
@@ -391,36 +371,36 @@ function pathfinding(): Demo {
   tiles.instanceMatrix.needsUpdate = true;
   scene.add(tiles);
 
-  // Extruded 3D architectural maze walls
+  // Extruded 3D cobalt maze walls
   for (const wall of walls) {
     const [x, y] = wall.split(",").map(Number);
-    const block = new THREE.Mesh(new RoundedBoxGeometry(cell * 0.88, 0.5, cell * 0.88, 2, 0.05), mat(C.ink));
+    const block = new THREE.Mesh(new RoundedBoxGeometry(cell * 0.88, 0.5, cell * 0.88, 2, 0.05), mat(C.cobalt));
     block.position.set(originX + x * cell, 0.28, originZ + y * cell);
     scene.add(block);
   }
 
   // Goal flag at destination
-  const goalFlag = flagPost(0.82, C.accent);
+  const goalFlag = flagPost(0.82, C.coral);
   goalFlag.position.set(originX + goal[0] * cell, 0.08, originZ + goal[1] * cell);
   scene.add(goalFlag);
 
-  // Cute explorer pawn following the A* shortest path
-  const explorer = pawn({ bodyColor: C.accent, headColor: C.white, accent: true, scale: 0.56 });
+  // Cute coral explorer pawn following the A* shortest path
+  const explorer = pawn({ bodyColor: C.coral, headColor: C.white, accent: true, scale: 0.56 });
   scene.add(explorer);
 
-  // Glowing vermilion shortest path ribbon hovering slightly above the tiles
+  // Glowing coral shortest path ribbon hovering slightly above the tiles
   const ribbonPts = path.map((p) => new THREE.Vector3(originX + p.x * cell, 0.14, originZ + p.y * cell));
   const ribbonCurve = new THREE.CatmullRomCurve3(ribbonPts);
   const ribbon = new THREE.Mesh(
-    new THREE.TubeGeometry(ribbonCurve, 48, 0.045, 8, false),
-    mat(C.accent, { basic: true })
+    new THREE.TubeGeometry(ribbonCurve, 48, 0.046, 8, false),
+    mat(C.coral, { basic: true })
   );
   ribbon.userData.noOutline = true;
   scene.add(ribbon);
 
   const base = new THREE.Color(C.white);
-  const visited = new THREE.Color(C.surfaceDeep);
-  const pathColor = new THREE.Color(C.accentSoft);
+  const visited = new THREE.Color(C.tealLight);
+  const pathColor = new THREE.Color(C.amber);
 
   const update = (t: number) => {
     const cycle = 6.0;
@@ -460,35 +440,24 @@ function pathfinding(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 25 Particle system — 3D miniature fountain/forge nozzle + sparks    */
+/* 25 Particle system — Cobalt-coral toy nozzle + marigold sparks      */
 /* ------------------------------------------------------------------ */
 function particleSystem(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.8, 0] });
-  roundPlinth(scene, { r: 2.25, thickness: 0.26 });
+  roundPlinth(scene, { r: 2.25, thickness: 0.36 });
 
-  // Miniature 3D angled emitter cannon on a swivel stand
-  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.22, 18), mat(C.stone));
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.22, 18), mat(C.cobalt));
   stand.position.set(-1.35, 0.11, 0);
   scene.add(stand);
 
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.15, 0.56, 16), mat(C.ink));
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.15, 0.56, 16), mat(C.coral));
   nozzle.rotation.z = -0.85;
   nozzle.position.set(-1.22, 0.44, 0);
   scene.add(nozzle);
 
-  // Subtle spread cone wireframe showing emitter spread angle
-  const spreadCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.8, 1.5, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color: C.accent, wireframe: true, transparent: true, opacity: 0.16, toneMapped: false })
-  );
-  spreadCone.rotation.z = -0.85;
-  spreadCone.position.set(-0.55, 0.96, 0);
-  spreadCone.userData.noOutline = true;
-  scene.add(spreadCone);
-
-  const sparkGeo = new THREE.SphereGeometry(0.055, 10, 8);
-  const sparks = Array.from({ length: 42 }, () => {
-    const s = new THREE.Mesh(sparkGeo, mat(C.accent, { basic: true }));
+  const sparkGeo = new THREE.SphereGeometry(0.058, 10, 8);
+  const sparks = Array.from({ length: 42 }, (_, i) => {
+    const s = new THREE.Mesh(sparkGeo, mat(i % 2 === 0 ? C.gold : C.coral, { basic: true }));
     s.userData.noOutline = true;
     scene.add(s);
     return s;
@@ -498,7 +467,7 @@ function particleSystem(): Demo {
   const puffs = Array.from({ length: 12 }, () => {
     const p = new THREE.Mesh(
       smokeGeo,
-      new THREE.MeshBasicMaterial({ color: C.secondary, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false })
+      new THREE.MeshBasicMaterial({ color: C.tealLight, transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false })
     );
     p.userData.noOutline = true;
     scene.add(p);
@@ -538,18 +507,18 @@ function particleSystem(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 26 Fixed timestep — 3D twin spring-mass rigs on studio plinth       */
+/* 26 Fixed timestep — Coral unstable vs emerald steady spring rigs    */
 /* ------------------------------------------------------------------ */
 function fixedTimestep(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.2, 7.6], look: [0, 0.72, 0] });
   slab(scene, { w: 5.0, d: 2.9, r: 0.36 });
 
-  const makeRig = (x: number, color: number) => {
+  const makeRig = (x: number, color: number, baseCol: number) => {
     const group = new THREE.Group();
     group.position.set(x, 0, 0);
     scene.add(group);
 
-    const anchor = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.14, 20), mat(C.stone));
+    const anchor = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.14, 20), mat(baseCol));
     anchor.position.y = 0.07;
     group.add(anchor);
 
@@ -562,31 +531,18 @@ function fixedTimestep(): Demo {
     return { group, coil, mass };
   };
 
-  const unstable = makeRig(-1.18, C.accent);
-  const stable = makeRig(1.18, C.ink);
+  const unstable = makeRig(-1.18, C.coral, C.stone);
+  const stable = makeRig(1.18, C.emerald, C.cobalt);
 
-  // Subtle ticking clock dial beside the stable rig
+  // Cute ticking clock dial beside the stable rig
   const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 24), mat(C.white));
   clockFace.rotation.x = Math.PI / 2;
   clockFace.position.set(2.02, 0.42, 0.68);
   scene.add(clockFace);
-  const clockHand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), mat(C.accent, { basic: true }));
+  const clockHand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), mat(C.coral, { basic: true }));
   clockHand.position.set(2.02, 0.42, 0.74);
   clockHand.userData.noOutline = true;
   scene.add(clockHand);
-  // Crisp clock tick marks on the dial
-  for (let i = 0; i < 4; i += 1) {
-    const a = (i / 4) * Math.PI * 2;
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.02), mat(C.ink, { basic: true }));
-    tick.position.set(2.02 + Math.sin(a) * 0.2, 0.42 + Math.cos(a) * 0.2, 0.74);
-    tick.rotation.z = -a;
-    tick.userData.noOutline = true;
-    scene.add(tick);
-  }
-  // Warning tilt ring around the unstable left spring
-  const warnRing = ring(0.72, C.accent, 0.85);
-  warnRing.position.set(-1.18, 0.02, 0);
-  scene.add(warnRing);
 
   const writeCoil = (coil: THREE.Line, height: number, sway: number) => {
     const pts: THREE.Vector3[] = [];
@@ -618,41 +574,35 @@ function fixedTimestep(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 27 Steering behaviors — 3D flocking paper planes orbiting a beacon  */
+/* 27 Steering behaviors — Cobalt/teal gliders orbiting marigold beacon*/
 /* ------------------------------------------------------------------ */
 function steering(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0.8, 4.4, 6.6], look: [0, 0.35, 0] });
-  slab(scene, { w: 5.3, d: 3.4, r: 0.36, color: C.surface });
+  slab(scene, { w: 5.3, d: 3.4, r: 0.36 });
 
-  // Glowing vermilion target beacon + arrival slowing ring
-  const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.16, 20), mat(C.accent));
-  const beaconOrb = sphere(0.16, C.accent);
+  const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.16, 20), mat(C.coral));
+  const beaconOrb = sphere(0.17, C.gold);
   const beacon = new THREE.Group();
   beaconBase.position.y = 0.08;
   beaconOrb.position.y = 0.36;
   beacon.add(beaconBase, beaconOrb);
   scene.add(beacon);
 
-  const arriveRing = ring(1.15, C.accent, 0.45);
+  const arriveRing = ring(1.15, C.gold, 0.65);
   arriveRing.position.y = 0.02;
   scene.add(arriveRing);
 
-  // 6 cute 3D glider drones steering smoothly with curved trails
-  const agents = Array.from({ length: 6 }, (_, i) => {
+  const agents = Array.from({ length: 4 }, (_, i) => {
     const glider = new THREE.Group();
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), mat(C.stone));
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), mat(i % 2 === 0 ? C.cobalt : C.teal));
     glider.add(nose);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 6), mat(C.ink));
-    tail.position.y = -0.24;
-    glider.add(tail);
     scene.add(glider);
 
-    // Vermilion steering-force vector arrow showing the nudge toward the target beacon
     const steerArrow = new THREE.Group();
-    const sShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), mat(C.accent, { basic: true }));
+    const sShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), mat(C.coral, { basic: true }));
     sShaft.position.y = 0.18;
     sShaft.userData.noOutline = true;
-    const sTip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 6), mat(C.accent, { basic: true }));
+    const sTip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 6), mat(C.coral, { basic: true }));
     sTip.position.y = 0.42;
     sTip.userData.noOutline = true;
     steerArrow.add(sShaft, sTip);
@@ -661,7 +611,7 @@ function steering(): Demo {
     const sh = shadow(scene, 0, 0, 0.2, 0.9);
     const line = new THREE.Line(
       new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.45, toneMapped: false })
+      new THREE.LineBasicMaterial({ color: C.cobalt, transparent: true, opacity: 0.5, toneMapped: false })
     );
     scene.add(line);
 
@@ -724,55 +674,46 @@ function steering(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 28 Tunneling — 3D barrier wall: ghost skip-through vs swept bounce  */
+/* 28 Tunneling — Cobalt wall: discrete skip-over vs emerald CCD stop  */
 /* ------------------------------------------------------------------ */
 function tunneling(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.4, 7.6], look: [0, 0.55, 0] });
   slab(scene, { w: 5.4, d: 3.1, r: 0.36 });
 
-  // Two parallel test tracks
-  for (const z of [-0.68, 0.68]) {
-    const lane = new THREE.Mesh(new RoundedBoxGeometry(4.7, 0.05, 0.72, 2, 0.02), mat(C.surfaceDeep, { basic: true }));
-    lane.position.set(0, 0.025, z);
-    lane.userData.noOutline = true;
-    scene.add(lane);
-  }
-
-  // Thin crisp dark-ink barrier wall slicing across both lanes
-  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.14, 1.15, 2.45, 2, 0.03), mat(C.ink));
+  // Crisp cobalt barrier wall slicing across both lanes
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.14, 1.15, 2.45, 2, 0.03), mat(C.cobalt));
   wall.position.set(0.35, 0.575, 0);
   scene.add(wall);
 
-  // Top lane: discrete bullet tunneling straight through the wall, leaving ghost frames
-  const fastBall = sphere(0.18, C.secondary);
+  // Top lane: discrete bullet tunneling straight through the wall
+  const fastBall = sphere(0.18, C.coral);
   scene.add(fastBall);
-  const ghostBefore = sphere(0.16, C.stone);
+  const ghostBefore = sphere(0.16, C.accentSoft);
   ghostBefore.position.set(-0.35, 0.42, -0.68);
-  const ghostAfter = sphere(0.16, C.stone);
+  const ghostAfter = sphere(0.16, C.accentSoft);
   ghostAfter.position.set(1.05, 0.42, -0.68);
-  // Crisp vermilion jump arc leaping cleanly OVER the wall to show the skipped discrete step!
   const skipArcCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.35, 0.52, -0.68),
     new THREE.Vector3(0.35, 1.38, -0.68),
     new THREE.Vector3(1.05, 0.52, -0.68)
   ]);
   const skipArc = new THREE.Mesh(
-    new THREE.TubeGeometry(skipArcCurve, 24, 0.024, 6, false),
-    mat(C.accent, { basic: true })
+    new THREE.TubeGeometry(skipArcCurve, 24, 0.026, 6, false),
+    mat(C.coral, { basic: true })
   );
   skipArc.userData.noOutline = true;
   scene.add(ghostBefore, ghostAfter, skipArc);
 
-  // Bottom lane: swept-ray CCD bullet stopping cleanly at the wall with impact burst
-  const ccdBall = sphere(0.18, C.accent);
+  // Bottom lane: swept-ray CCD emerald bullet stopping cleanly at the wall
+  const ccdBall = sphere(0.18, C.emerald);
   scene.add(ccdBall);
 
-  const sweepRay = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 8), mat(C.accent, { basic: true }));
+  const sweepRay = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 8), mat(C.gold, { basic: true }));
   sweepRay.rotation.z = Math.PI / 2;
   sweepRay.userData.noOutline = true;
   scene.add(sweepRay);
 
-  const hitRing = ring(0.34, C.accent, 0.95);
+  const hitRing = ring(0.34, C.gold, 0.95);
   hitRing.rotation.x = 0;
   hitRing.rotation.y = Math.PI / 2;
   hitRing.position.set(0.24, 0.42, 0.68);
@@ -782,11 +723,9 @@ function tunneling(): Demo {
     const tc = (t + 0.9) % 2.6;
     const rawX = -2.0 + tc * 2.55;
 
-    // Discrete step teleports past x = 0.35
     const snapped = -2.0 + Math.floor(tc * 3.5) * 0.72;
     fastBall.position.set(Math.min(2.1, snapped), 0.42, -0.68);
 
-    // Swept CCD stops at wall face (x = 0.1)
     const stopX = 0.08;
     const ccdX = Math.min(stopX, rawX);
     ccdBall.position.set(ccdX, 0.42, 0.68);
@@ -804,7 +743,7 @@ function tunneling(): Demo {
 }
 
 /* ------------------------------------------------------------------ */
-/* 29 Seeded noise — Twin matching 3D terraced terrain islands + dial  */
+/* 29 Seeded noise — Twin colorful terraced toy terrain islands        */
 /* ------------------------------------------------------------------ */
 function seededNoise(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.9, 3.6, 7.2], look: [0, 0.48, 0] });
@@ -817,7 +756,6 @@ function seededNoise(): Demo {
   type TerrainIsland = {
     group: THREE.Group;
     columns: THREE.Mesh[];
-    tree: THREE.Group;
   };
 
   const buildIsland = (centerX: number): TerrainIsland => {
@@ -825,48 +763,32 @@ function seededNoise(): Demo {
     group.position.set(centerX, 0, 0.08);
     scene.add(group);
 
-    // Frame base under each island
-    const base = new THREE.Mesh(
-      new RoundedBoxGeometry(cols * tileSize + 0.16, 0.1, rows * tileSize + 0.16, 2, 0.03),
-      mat(C.ink)
-    );
-    base.position.y = 0.05;
-    group.add(base);
-
     const columns: THREE.Mesh[] = [];
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(tileSize * 0.92, 1, tileSize * 0.92), mat(C.white, { own: true }));
+        const col = new THREE.Mesh(new THREE.BoxGeometry(tileSize * 0.92, 1, tileSize * 0.92), mat(C.emerald, { own: true }));
         col.position.set((c - (cols - 1) / 2) * tileSize, 0.5, (r - (rows - 1) / 2) * tileSize);
-        // Keep crisp ink outlines on terrain blocks so stepped contours pop!
         group.add(col);
         columns.push(col);
       }
     }
 
-    const tree = miniTree(0.45, 2, 8, C.accent);
-    group.add(tree);
-    return { group, columns, tree };
+    return { group, columns };
   };
 
-  // Twin worlds generated from the EXACT same seed -> identical terrain!
   const leftIsland = buildIsland(-1.32);
   const rightIsland = buildIsland(1.32);
 
-  // Central vermilion seed cube connecting both worlds
-  const seedCube = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 2, 0.06), mat(C.accent));
+  // Central marigold seed cube connecting both identical toy worlds
+  const seedCube = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 2, 0.06), mat(C.gold));
   seedCube.position.set(0, 0.85, -0.78);
   scene.add(seedCube);
 
   scene.add(
-    polyline([new THREE.Vector3(-1.32, 0.85, -0.78), new THREE.Vector3(1.32, 0.85, -0.78)], C.accent, 0.8)
+    polyline([new THREE.Vector3(-1.32, 0.85, -0.78), new THREE.Vector3(1.32, 0.85, -0.78)], C.coral, 0.9)
   );
 
   const applyTerrain = (island: TerrainIsland, seed: number) => {
-    let maxH = 0;
-    let peakX = 0;
-    let peakZ = 0;
-
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
         const idx = r * cols + c;
@@ -875,23 +797,17 @@ function seededNoise(): Demo {
         const h1 = noise1(nx + nz * 0.6, seed);
         const h2 = noise1(nx * 2.1 - nz * 1.4, seed + 7) * 0.45;
         const raw = clamp(0.18 + (h1 + h2) * 0.62, 0.16, 1.05);
-        // Crisp stepped contour levels
         const h = Math.round(raw * 6) / 6;
 
         const mesh = island.columns[idx];
         mesh.scale.y = h;
-        mesh.position.y = 0.1 + h / 2;
+        mesh.position.y = h / 2;
         const matCol = mesh.material as THREE.MeshToonMaterial;
-        matCol.color.setHex(h > 0.72 ? C.white : h > 0.5 ? C.stone : h > 0.34 ? C.secondary : C.ink);
+        // Joyful diorama elevation bands: ivory peak -> emerald hills -> mint meadow -> turquoise water
+        matCol.color.setHex(h > 0.72 ? C.white : h > 0.5 ? C.emerald : h > 0.34 ? C.mint : C.teal);
 
-        if (h > maxH) {
-          maxH = h;
-          peakX = mesh.position.x;
-          peakZ = mesh.position.z;
-        }
       }
     }
-    island.tree.position.set(peakX, 0.1 + maxH, peakZ);
   };
 
   let currentSeed = -1;
