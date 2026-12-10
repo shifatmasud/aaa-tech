@@ -5,12 +5,15 @@ import type { Demo } from "./host";
 export const C = {
   bg: 0xf4f4f6,
   surface: 0xeaeaef,
-  surfaceDeep: 0xdedee5,
-  ink: 0x0a0a0a,
+  surfaceDeep: 0xd6d6df,
+  stone: 0xe2e2ea,
+  ink: 0x1e1a19,
   secondary: 0x525258,
   tertiary: 0x8a8a91,
   light: 0xcfcfd6,
   accent: 0xc83214,
+  accentSoft: 0xf2b5a7,
+  accentWarm: 0xe8735a,
   white: 0xffffff
 } as const;
 
@@ -65,11 +68,11 @@ const flatColour = (color: number) => color === C.accent;
 const materialCache = new Map<string, THREE.Material>();
 
 /**
- * cost-of-design toon ramp: three crisp steps (90 / 170 / 255) sampled with
- * NearestFilter, so shading lands as clean cel bands, never a muddy gradient.
+ * cost-of-design toon ramp: three crisp steps (135 / 198 / 255) sampled with
+ * NearestFilter, so shading lands as clean cel bands with high readability.
  */
 const toonRamp = (() => {
-  const data = new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
+  const data = new Uint8Array([140, 140, 140, 255, 204, 204, 204, 255, 255, 255, 255, 255]);
   const texture = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
   texture.minFilter = THREE.NearestFilter;
   texture.magFilter = THREE.NearestFilter;
@@ -158,11 +161,11 @@ export function pointMat(color: number, size = 0.08, opacity = 1) {
   return material;
 }
 
-/** exact cost-of-design stage lighting: ambient 1.3 + one key at (-3, 6, 5) */
+/** exact cost-of-design stage lighting: ambient + crisp key light */
 export function lightStage(scene: THREE.Scene) {
-  scene.add(new THREE.AmbientLight(0xffffff, 1.3));
-  const key = new THREE.DirectionalLight(0xffffff, 2.2);
-  key.position.set(-3, 6, 5);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+  const key = new THREE.DirectionalLight(0xffffff, 2.25);
+  key.position.set(-3.5, 6.5, 5.2);
   scene.add(key);
 }
 
@@ -230,7 +233,7 @@ export function floor(scene: THREE.Scene, opts: { y?: number; color?: number; si
 }
 
 /**
- * Flat shadow from cost-of-design: an ink disc at 10% opacity, pulled toward
+ * Flat shadow from cost-of-design: an ink disc at 12% opacity, pulled toward
  * the camera in depth so it never fights the surface it sits on.
  */
 export function shadow(scene: THREE.Object3D, x = 0, z = 0, radius = 1, opacity = 1) {
@@ -239,7 +242,7 @@ export function shadow(scene: THREE.Object3D, x = 0, z = 0, radius = 1, opacity 
     new THREE.MeshBasicMaterial({
       color: OUTLINE_INK,
       transparent: true,
-      opacity: 0.1 * opacity,
+      opacity: 0.12 * opacity,
       depthWrite: false,
       toneMapped: false
     })
@@ -248,7 +251,7 @@ export function shadow(scene: THREE.Object3D, x = 0, z = 0, radius = 1, opacity 
   (mesh.material as THREE.MeshBasicMaterial).polygonOffsetFactor = -1;
   (mesh.material as THREE.MeshBasicMaterial).polygonOffsetUnits = -4;
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, 0.004, z);
+  mesh.position.set(x, 0.005, z);
   mesh.renderOrder = -1;
   scene.add(mesh);
   return mesh;
@@ -256,7 +259,7 @@ export function shadow(scene: THREE.Object3D, x = 0, z = 0, radius = 1, opacity 
 
 /**
  * Clean rounded studio slab built from a rounded box, exactly like the
- * cost-of-design plinth: white top, ink outline, flat shadow underneath.
+ * cost-of-design plinth: crisp top, ink outline, flat shadow underneath.
  * Objects sit at y = 0 on its top face.
  */
 export function slab(
@@ -280,6 +283,208 @@ export function slab(
     shadowMesh.rotation.z = 0;
   }
   return mesh;
+}
+
+/** Circular ceramic diorama plinth (Monument Valley / Dieter Rams studio toy feel) */
+export function roundPlinth(
+  scene: THREE.Object3D,
+  opts: { r?: number; thickness?: number; y?: number; color?: number } = {}
+) {
+  const r = opts.r ?? 2.15;
+  const thickness = opts.thickness ?? 0.28;
+  const y = opts.y ?? 0;
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(r, r * 1.02, thickness, 48),
+    mat(opts.color ?? C.white)
+  );
+  mesh.position.y = y - thickness / 2;
+  scene.add(mesh);
+
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(r * 0.92, r * 0.95, 48),
+    mat(C.surfaceDeep, { basic: true, opacity: 0.7 })
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = y + 0.003;
+  scene.add(rim);
+
+  const sh = shadow(scene, 0.16, 0.22, r * 1.03, 1.05);
+  sh.position.y = y - thickness - 0.006;
+  return mesh;
+}
+
+/** Cute articulated miniature game hero pawn (origin at feet y = 0) */
+export function pawn(opts: {
+  bodyColor?: number;
+  headColor?: number;
+  accent?: boolean;
+  scale?: number;
+  facing?: number;
+} = {}) {
+  const group = new THREE.Group();
+  const s = opts.scale ?? 1;
+  const bodyColor = opts.bodyColor ?? (opts.accent ? C.accent : C.white);
+  const headColor = opts.headColor ?? C.white;
+
+  // Rounded capsule torso
+  const torso = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.19 * s, 0.32 * s, 6, 16),
+    mat(bodyColor)
+  );
+  torso.position.y = 0.36 * s;
+  group.add(torso);
+
+  // Little feet base
+  const feet = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17 * s, 0.21 * s, 0.1 * s, 16),
+    mat(C.stone)
+  );
+  feet.position.y = 0.05 * s;
+  group.add(feet);
+
+  // Expressive head with crisp ink visor eyes
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19 * s, 18, 14),
+    mat(headColor)
+  );
+  head.position.y = 0.8 * s;
+  group.add(head);
+
+  const eyeGeo = new THREE.SphereGeometry(0.028 * s, 8, 8);
+  const leftEye = new THREE.Mesh(eyeGeo, mat(C.ink, { basic: true }));
+  leftEye.position.set(0.15 * s, 0.82 * s, 0.065 * s);
+  const rightEye = new THREE.Mesh(eyeGeo, mat(C.ink, { basic: true }));
+  rightEye.position.set(0.15 * s, 0.82 * s, -0.065 * s);
+  group.add(leftEye, rightEye);
+
+  // Optional vermilion headband/scarf collar so white bodies never disappear
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.145 * s, 0.032 * s, 8, 20),
+    mat(opts.accent ? C.ink : C.accent, { basic: true })
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.62 * s;
+  group.add(collar);
+
+  if (opts.facing) group.rotation.y = opts.facing;
+  return group;
+}
+
+/** Stylized miniature cel-shaded camera prop pointing along +X */
+export function miniCamera(scale = 1) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new RoundedBoxGeometry(0.46 * scale, 0.32 * scale, 0.34 * scale, 3, 0.06 * scale),
+    mat(C.ink)
+  );
+  body.position.y = 0.18 * scale;
+  group.add(body);
+
+  const top = new THREE.Mesh(
+    new RoundedBoxGeometry(0.2 * scale, 0.09 * scale, 0.22 * scale, 2, 0.03 * scale),
+    mat(C.secondary)
+  );
+  top.position.set(-0.04 * scale, 0.36 * scale, 0);
+  group.add(top);
+
+  const lens = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.095 * scale, 0.12 * scale, 0.18 * scale, 16),
+    mat(C.white)
+  );
+  lens.rotation.z = -Math.PI / 2;
+  lens.position.set(0.28 * scale, 0.19 * scale, 0);
+  group.add(lens);
+
+  const rec = new THREE.Mesh(
+    new THREE.SphereGeometry(0.042 * scale, 10, 10),
+    mat(C.accent, { basic: true })
+  );
+  rec.position.set(0.37 * scale, 0.19 * scale, 0);
+  group.add(rec);
+
+  return group;
+}
+
+/** Stylized miniature pine tree (origin at trunk base y = 0) */
+export function miniTree(scale = 1, tierCount = 2, segs = 12, color: number = C.white) {
+  const group = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055 * scale, 0.075 * scale, 0.26 * scale, Math.max(5, Math.min(segs, 10))),
+    mat(C.ink)
+  );
+  trunk.position.y = 0.13 * scale;
+  group.add(trunk);
+
+  for (let i = 0; i < tierCount; i += 1) {
+    const frac = i / Math.max(1, tierCount);
+    const r = (0.34 - frac * 0.11) * scale;
+    const h = (0.48 - frac * 0.07) * scale;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, segs), mat(color));
+    cone.position.y = (0.42 + i * 0.27) * scale;
+    group.add(cone);
+  }
+  return group;
+}
+
+/** Miniature goal flag post (origin at base y = 0) */
+export function flagPost(height = 0.95, flagColor: number = C.accent) {
+  const group = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.024, height, 8),
+    mat(C.ink, { basic: true })
+  );
+  pole.position.y = height / 2;
+  group.add(pole);
+
+  const pennantShape = new THREE.Shape();
+  pennantShape.moveTo(0, 0);
+  pennantShape.lineTo(0.42, -0.11);
+  pennantShape.lineTo(0, -0.24);
+  pennantShape.closePath();
+  const flag = new THREE.Mesh(
+    new THREE.ShapeGeometry(pennantShape),
+    mat(flagColor, { basic: true, side: THREE.DoubleSide })
+  );
+  flag.position.set(0.01, height - 0.02, 0);
+  group.add(flag);
+
+  const knob = sphere(0.036, C.ink);
+  knob.position.y = height + 0.02;
+  group.add(knob);
+  return group;
+}
+
+/** Miniature toy racecar (points along +X, origin at bottom of wheels y = 0) */
+export function miniCar(bodyColor: number = C.accent, scale = 1) {
+  const group = new THREE.Group();
+  const chassis = new THREE.Mesh(
+    new RoundedBoxGeometry(0.68 * scale, 0.2 * scale, 0.36 * scale, 2, 0.05 * scale),
+    mat(bodyColor)
+  );
+  chassis.position.y = 0.16 * scale;
+  group.add(chassis);
+
+  const cabin = new THREE.Mesh(
+    new RoundedBoxGeometry(0.34 * scale, 0.18 * scale, 0.28 * scale, 2, 0.05 * scale),
+    mat(C.white)
+  );
+  cabin.position.set(-0.04 * scale, 0.31 * scale, 0);
+  group.add(cabin);
+
+  const wheelGeo = new THREE.CylinderGeometry(0.085 * scale, 0.085 * scale, 0.07 * scale, 12);
+  wheelGeo.rotateX(Math.PI / 2);
+  const wheelPositions: [number, number][] = [
+    [-0.2 * scale, 0.18 * scale],
+    [0.2 * scale, 0.18 * scale],
+    [-0.2 * scale, -0.18 * scale],
+    [0.2 * scale, -0.18 * scale]
+  ];
+  for (const [wx, wz] of wheelPositions) {
+    const wheel = new THREE.Mesh(wheelGeo, mat(C.ink, { basic: true }));
+    wheel.position.set(wx, 0.085 * scale, wz);
+    group.add(wheel);
+  }
+  return group;
 }
 
 const OUTLINE_GEOMETRIES = new Set([
@@ -320,11 +525,12 @@ function outlineFor(width: number) {
  * vertex-offset outline shader from cost-of-design. Lines, points and
  * instanced meshes are left alone.
  */
-export function addInkOutlines(scene: THREE.Object3D, width = 0.028) {
+export function addInkOutlines(scene: THREE.Object3D, width = 0.026) {
   const meshes: THREE.Mesh[] = [];
   scene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    if (mesh.userData?.noOutline) return;
     meshes.push(mesh);
   });
 
@@ -345,6 +551,7 @@ export function addInkOutlines(scene: THREE.Object3D, width = 0.028) {
     const hull = new THREE.Mesh(geometry, outlineFor((isAccent ? width * 0.85 : width) / maxScale));
     hull.renderOrder = -1;
     hull.raycast = () => {};
+    hull.userData.noOutline = true;
     mesh.add(hull);
   }
 }
@@ -404,7 +611,7 @@ export function disc(r: number, color: number, opacity = 1) {
 
 export function ring(r: number, color: number, opacity = 1) {
   const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(r * 0.9, r, 72),
+    new THREE.RingGeometry(r * 0.88, r, 72),
     mat(color, { basic: true, opacity, side: THREE.DoubleSide })
   );
   mesh.rotation.x = -Math.PI / 2;
