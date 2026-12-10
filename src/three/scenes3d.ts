@@ -700,68 +700,6 @@ function zFighting(): Demo {
 /* ------------------------------------------------------------------ */
 /* 10 Octahedral impostor                                              */
 /* ------------------------------------------------------------------ */
-const OCT_GLSL = /* glsl */ `
-  uniform sampler2D uAtlas;
-  uniform vec2 uDirSample;
-  uniform float uGrid;
-  varying vec2 vUv;
-
-  vec2 octEncode(vec3 n) {
-    n /= (abs(n.x) + abs(n.y) + abs(n.z) + 1e-5);
-    vec2 uv = n.xy;
-    if (n.z < 0.0) uv = (1.0 - abs(n.yx)) * sign(n.xy + 1e-5);
-    return uv * 0.5 + 0.5;
-  }
-
-  vec4 cell(vec2 index) {
-    return texture2D(uAtlas, (index + 0.5) / uGrid);
-  }
-
-  void main() {
-    float lift = 0.62 + max(0.0, uDirSample.y) * 0.35;
-    float side = uDirSample.x * 0.3;
-    vec3 dir = normalize(vec3(side, lift, 0.85));
-    vec2 oct = octEncode(dir);
-    vec2 g = clamp(oct, 0.0001, 0.9999) * uGrid;
-    vec2 base = floor(g);
-    vec2 f = fract(g);
-
-    vec2 c0;
-    vec2 c1;
-    vec2 c2;
-    float w0;
-    float w1;
-    float w2;
-
-    if (f.x + f.y <= 1.0) {
-      c0 = base;
-      c1 = base + vec2(1.0, 0.0);
-      c2 = base + vec2(0.0, 1.0);
-      w1 = f.x;
-      w2 = f.y;
-      w0 = 1.0 - w1 - w2;
-    } else {
-      c0 = base + vec2(1.0, 1.0);
-      c1 = base + vec2(0.0, 1.0);
-      c2 = base + vec2(1.0, 0.0);
-      w1 = 1.0 - f.x;
-      w2 = 1.0 - f.y;
-      w0 = 1.0 - w1 - w2;
-    }
-
-    c0 = clamp(c0, vec2(0.0), vec2(uGrid - 1.0));
-    c1 = clamp(c1, vec2(0.0), vec2(uGrid - 1.0));
-    c2 = clamp(c2, vec2(0.0), vec2(uGrid - 1.0));
-
-    vec4 a = cell(c0);
-    vec4 b = cell(c1);
-    vec4 d = cell(c2);
-    float alpha = a.a * w0 + b.a * w1 + d.a * w2;
-    if (alpha < 0.4) discard;
-    vec3 color = (a.rgb * a.a * w0 + b.rgb * b.a * w1 + d.rgb * d.a * w2) / max(alpha, 0.001);
-    gl_FragColor = vec4(color, 1.0);
-  }
-`;
 
 function makeAtlasTexture(size = 1024, grid = 8) {
   const canvas = document.createElement("canvas");
@@ -782,7 +720,7 @@ function makeAtlasTexture(size = 1024, grid = 8) {
       const s = cellSize;
 
       const light = clamp(0.42 + dx * 0.32 + dy * 0.18, 0, 1);
-      const base = Math.round(26 + (1 - light) * 120);
+      const base = Math.round(14 + (1 - light) * 64);
 
       // trunk
       ctx.fillStyle = `rgb(${base},${base},${base + 2})`;
@@ -793,7 +731,7 @@ function makeAtlasTexture(size = 1024, grid = 8) {
         const y = cy - s * 0.4 + layer * s * 0.19;
         const half = s * (0.24 - layer * 0.03);
         const gradient = ctx.createLinearGradient(cx - half, y, cx + half, y + s * 0.16);
-        const shade = Math.round(base + 26 - layer * 6);
+        const shade = Math.round(base + 20 - layer * 5);
         gradient.addColorStop(0, `rgb(${Math.round(shade * 0.7)},${Math.round(shade * 0.7)},${Math.round(shade * 0.72)})`);
         gradient.addColorStop(1, `rgb(${shade + 30},${shade + 30},${shade + 32})`);
         ctx.beginPath();
@@ -831,21 +769,15 @@ function octahedralImpostor(): Demo {
 
   const { texture, canvas } = makeAtlasTexture(1024, 8);
 
-  const uniforms = {
-    uAtlas: { value: texture },
-    uDirSample: { value: new THREE.Vector2(0, 0) },
-    uGrid: { value: 8 }
-  };
-  const quadMaterial = new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: OCT_GLSL,
+  // one billboard whose UV window slides across the baked direction atlas
+  const billboardMap = texture.clone();
+  billboardMap.needsUpdate = true;
+  billboardMap.repeat.set(1 / 8, 1 / 8);
+  billboardMap.offset.set(3 / 8, 3 / 8);
+  const quadMaterial = new THREE.MeshBasicMaterial({
+    map: billboardMap,
+    transparent: true,
+    alphaTest: 0.18,
     side: THREE.DoubleSide
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), quadMaterial);
@@ -923,7 +855,11 @@ function octahedralImpostor(): Demo {
     activeMarker.scale.setScalar(1 + Math.sin(t * 3) * 0.1);
 
     dir.set(mx, my - 1.1, mz).normalize();
-    uniforms.uDirSample.value.set(dir.x, Math.max(0, dir.y));
+    const u = Math.atan2(dir.x, dir.z) / (Math.PI * 2) + 0.5;
+    const v = clamp(dir.y * 0.9 + 0.45, 0, 0.999);
+    const cellX = Math.min(7, Math.max(0, Math.floor(u * 8)));
+    const cellY = Math.min(7, Math.max(0, Math.floor(v * 8)));
+    billboardMap.offset.set(cellX / 8, cellY / 8);
 
     quad.position.y = 1.5 + Math.sin(t * 0.9) * 0.03;
     splitLine.position.y = 0.5 + Math.sin(t * 0.9) * 0.03;
@@ -936,6 +872,7 @@ function octahedralImpostor(): Demo {
     update,
     dispose() {
       texture.dispose();
+      billboardMap.dispose();
       canvas.width = 1;
       scene.traverse((obj: THREE.Object3D) => {
         const mesh = obj as THREE.Mesh;
