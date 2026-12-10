@@ -113,6 +113,78 @@
     "prompt": "Build a tangent space frame per vertex: derive the tangent from UV derivatives, orthogonalize it against the normal, compute the bitangent as normal cross tangent with the handedness sign, and transform sampled normal-map vectors from tangent space to world space with the TBN matrix."
   },
   {
+    "id": "parallax-occlusion-mapping",
+    "title": "Parallax occlusion mapping",
+    "subtitle": "fake depth on a flat wall",
+    "category": "3D & rendering",
+    "definition": "Raymarches a heightmap along the view ray in the fragment shader to fake self-occluding 3D depth on a flat surface.",
+    "prompt": "Write a parallax occlusion mapping shader for a tangent-space surface: step the view ray through the heightmap in 8 to 32 iterations, stop when the sampled height rises above the ray, refine the hit with one linear search between the last two samples, offset the UVs to the hit point, and darken by the step depth so the recess reads as self-shadowing."
+  },
+  {
+    "id": "raymarching",
+    "title": "Raymarching (SDF)",
+    "subtitle": "walk until the surface is close",
+    "category": "3D & rendering",
+    "definition": "Steps a ray forward by the nearest signed distance at each point until it reaches an implicit surface.",
+    "prompt": "Sphere-trace the surface in a fragment shader: map the fragment to a ray, step it forward by the signed distance to the nearest shape (sdSphere, sdBox, smin for blends) each iteration, stop when the distance drops under 0.001 or passes the far plane, then get the normal from finite differences with a 0.001 epsilon and shade from it."
+  },
+  {
+    "id": "analytic-raytracing",
+    "title": "Software analytic raytracing",
+    "subtitle": "solve the hit exactly",
+    "category": "3D & rendering",
+    "definition": "Solves exact ray-primitive intersections (spheres, planes, boxes) mathematically in a shader without a BVH or hardware RT.",
+    "prompt": "Write analytic intersections in a shader: for a sphere take b = dot(oc, dir), c = dot(oc, oc) - r * r, solve t = -b - sqrt(b * b - c) and reject when the discriminant or t is negative; for a box use the slab method with component-wise division; keep the smallest positive t, build the exact hit point and normal, and spawn the reflection with reflect(dir, normal)."
+  },
+  {
+    "id": "global-illumination",
+    "title": "Global illumination (GI)",
+    "subtitle": "light that bounced once more",
+    "category": "3D & rendering",
+    "definition": "Simulates indirect light bouncing between surfaces so shadowed areas pick up soft reflected light and color bleed.",
+    "prompt": "Approximate one bounce of global illumination: bake irradiance into spherical harmonics light probes or a voxel grid, sample the nearest probe per surface and add it as ambient with the albedo tint, or trace a short screen-space ray for the bounce term, and keep the direct light unchanged so shadowed areas pick up the neighbouring surface colour."
+  },
+  {
+    "id": "subsurface-scattering",
+    "title": "Subsurface scattering (SSS)",
+    "subtitle": "light that enters and leaves elsewhere",
+    "category": "3D & rendering",
+    "definition": "Models light entering a translucent material, scattering inside, and exiting elsewhere for soft backlit glow.",
+    "prompt": "Add subsurface transmission to the material: wrap the diffuse term with a wrap factor near 0.5, add a view-dependent backlight term of pow(clamp(dot(V, -L), 0, 1), 4) scaled by a thickness map that is thin at ears and edges, and tint it by the material's scattering colour, injected through onBeforeCompile or a custom shader."
+  },
+  {
+    "id": "volumetrics",
+    "title": "Volumetrics",
+    "subtitle": "light you can see through fog",
+    "category": "3D & rendering",
+    "definition": "Integrates light scattering and absorption along camera rays through fog, god rays, or participating media.",
+    "prompt": "Raymarch the fog volume in the fragment shader: step 32 to 64 samples along the camera ray, sample density, multiply transmittance by exp(-density * stepLength) (Beer-Lambert), weight each sample's in-scatter by a Henyey-Greenstein phase function around 0.4 anisotropy toward the light, and composite front to back in one pass."
+  },
+  {
+    "id": "exponential-fog",
+    "title": "Exponential fog",
+    "subtitle": "distance melts into the sky",
+    "category": "3D & rendering",
+    "definition": "Attenuates distant geometry smoothly along 1 - exp(-density * distance) (and optional height falloff) so far shapes fade naturally into the sky.",
+    "prompt": "Fade distant geometry with exponential fog: blend each fragment toward the sky colour by 1 - exp(-density * distance), multiply the density by exp(-heightFalloff * worldY) so valleys fog up before peaks, and add an aerial-perspective in-scatter term along the view ray so far shapes settle into the horizon instead of cutting out at a far plane."
+  },
+  {
+    "id": "ambient-occlusion",
+    "title": "Ambient occlusion (AO)",
+    "subtitle": "the dark that gathers in corners",
+    "category": "3D & rendering",
+    "definition": "Darkens creases, corners, and tight contact seams where surrounding geometry blocks ambient sky light.",
+    "prompt": "Add screen-space ambient occlusion: sample a hemisphere of depth taps around each pixel, count how many neighbours sit closer than the expected depth, and multiply the ambient term by 1 minus that occlusion, then blur the result so creases and contact seams darken softly instead of stepping; bake the same cavity term into vertex colours for static props."
+  },
+  {
+    "id": "depth-of-field",
+    "title": "Depth of field (DOF)",
+    "subtitle": "one distance stays sharp",
+    "category": "3D & rendering",
+    "definition": "Keeps objects at the focal distance razor-sharp while blurring nearer foreground and farther background planes by circle-of-confusion.",
+    "prompt": "Do a bokeh depth-of-field pass: linearize the depth buffer, compute the circle of confusion from abs(depth - focus) * aperture / depth, clamp it to maxblur, blur the colour with a disc kernel weighted by CoC, and composite the sharp buffer over it where CoC is small so the focal plane stays crisp."
+  },
+  {
     "id": "delta-time",
     "title": "Delta time",
     "subtitle": "move per second, not per frame",
@@ -335,5 +407,29 @@
     "category": "Optimization & architecture",
     "definition": "Dispatches general-purpose parallel GPU workgroups in WebGPU with no raster pass, where WebGL2 uses GPGPU ping-pong instead.",
     "prompt": "Use a WebGPU compute shader: declare a storage buffer of cell state, dispatch ceil(count / 64) workgroups of 64 invocations, read the previous state and write the next, then render the buffer directly; fall back to GPGPU ping-pong on WebGL2 and keep the same state layout."
+  },
+  {
+    "id": "occlusion-culling",
+    "title": "Occlusion culling",
+    "subtitle": "do not draw what the wall hides",
+    "category": "Optimization & architecture",
+    "definition": "Skips drawing objects completely hidden behind foreground blockers using Hi-Z depth pyramids or occlusion queries.",
+    "prompt": "Cull objects hidden behind large blockers with a Hi-Z depth pyramid: downsample last frame's depth into a mip chain, project each object's bounding box into screen space, test it against the coarsest mip that covers its whole rect, and skip the object only when its nearest depth sits behind the stored depth at every level."
+  },
+  {
+    "id": "xz-distance-thinning",
+    "title": "Distance-based XZ thinning",
+    "subtitle": "fewer blades the further out you look",
+    "category": "Optimization & architecture",
+    "definition": "Progressively reduces instanced foliage or prop density across horizontal XZ distance to cut distant vertex and overdraw cost.",
+    "prompt": "Thin instanced grass and props by XZ distance: hash each instance's grid cell into a stable 0 to 1 value, keep it while that value sits under a curve that falls from 100% near to about 20% at the fade band, keep the pattern identical every frame so nothing flickers, and shrink the last kept band to zero scale instead of popping it out."
+  },
+  {
+    "id": "mipmapping",
+    "title": "Mipmapping & texture LOD",
+    "subtitle": "a smaller copy for far away",
+    "category": "Optimization & architecture",
+    "definition": "Selects pre-filtered lower-resolution texture levels with distance to prevent aliasing shimmer and save bandwidth.",
+    "prompt": "Generate a full mip chain for every texture, keep sizes power of two, use trilinear filtering with 4 to 8x anisotropy on ground and prop textures, and raise the LOD bias with camera distance so far surfaces sample a smaller pre-filtered level before they shimmer."
   }
 ]

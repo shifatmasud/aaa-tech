@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Demo } from "./host";
 import {
   C,
   createDemo,
   hash,
+  lerp,
   mat,
   polyline,
   ring,
@@ -717,6 +719,258 @@ function computeShader(): Demo {
   return createDemo(scene, camera, update);
 }
 
+/* ------------------------------------------------------------------ */
+/* Occlusion culling                                                   */
+/* ------------------------------------------------------------------ */
+function occlusionCulling(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.1, 3.4, 8.0], look: [0, 0.45, 0] });
+  slab(scene, { w: 4.7, d: 2.9, r: 0.4 });
+
+  const marker = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.3, 0.34, 3, 0.06), mat(C.ink));
+  marker.position.set(-1.62, 0.15, 0.62);
+  scene.add(marker);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.16, 16), mat(C.white));
+  lens.rotation.z = -Math.PI / 2;
+  lens.position.set(-1.37, 0.2, 0.62);
+  scene.add(lens);
+  const lensDot = sphere(0.04, C.accent);
+  lensDot.position.set(-1.28, 0.2, 0.62);
+  scene.add(lensDot);
+
+  const wallX = 0.32;
+  const wallHalfZ = 0.85;
+  const wallHeight = 1.4;
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.18, wallHeight, wallHalfZ * 2, 3, 0.05), mat(C.white));
+  wall.position.set(wallX, wallHeight / 2, -0.1);
+  scene.add(wall);
+
+  const hiddenCoords: [number, number][] = [
+    [1.08, -0.5],
+    [1.3, -0.05],
+    [1.0, 0.38]
+  ];
+  const visibleCoords: [number, number][] = [
+    [-0.5, 1.02],
+    [-0.22, -0.66]
+  ];
+
+  const hidden = hiddenCoords.map(([x, z]) => {
+    const size = 0.5;
+    const crate = new THREE.Mesh(new RoundedBoxGeometry(size, size, size, 2, 0.04), mat(C.surfaceDeep, { basic: true }));
+    crate.position.set(x, size / 2, z);
+    scene.add(crate);
+    return crate;
+  });
+
+  const visible = visibleCoords.map(([x, z]) => {
+    const size = 0.44;
+    const crate = new THREE.Mesh(new RoundedBoxGeometry(size, size, size, 3, 0.06), mat(C.white));
+    crate.position.set(x, size / 2, z);
+    scene.add(crate);
+    return crate;
+  });
+
+  const rays = Array.from({ length: hidden.length + visible.length }, () => {
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 6), mat(C.accent, { basic: true }));
+    scene.add(ray);
+    return ray;
+  });
+  const stops = Array.from({ length: hidden.length }, () => sphere(0.052, C.accent));
+  stops.forEach((stop) => scene.add(stop));
+
+  const source = new THREE.Vector3(-1.28, 0.2, 0.62);
+  const target = new THREE.Vector3();
+  const stopPoint = new THREE.Vector3();
+  const place = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => {
+    const delta = to.clone().sub(from);
+    const length = Math.max(0.02, delta.length());
+    mesh.position.copy(from).addScaledVector(delta, 0.5);
+    mesh.scale.set(1, length, 1);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+  };
+
+  const update = (t: number) => {
+    source.set(-1.28, 0.2 + Math.sin(t * 0.9) * 0.015, 0.62 + Math.sin(t * 0.55) * 0.05);
+    lensDot.position.copy(source);
+
+    hidden.forEach((crate, index) => {
+      const toCrate = crate.position.clone().sub(source);
+      const length = toCrate.length();
+      const dir = toCrate.clone().divideScalar(length);
+      // blocked: the sight ray dies on the wall's near face
+      const toWall = (wallX - 0.09 - source.x) / dir.x;
+      const blockedHeight = source.y + dir.y * toWall;
+      const blockedDepth = source.z + dir.z * toWall;
+      const isBlocked =
+        toWall > 0 &&
+        toWall < length &&
+        blockedHeight >= 0 &&
+        blockedHeight <= wallHeight &&
+        Math.abs(blockedDepth + 0.1) <= wallHalfZ;
+      stopPoint.copy(source).addScaledVector(dir, isBlocked ? toWall : length);
+      place(rays[index], source, stopPoint);
+      const stop = stops[index];
+      stop.visible = isBlocked;
+      stop.position.copy(stopPoint).addScaledVector(dir, -0.02);
+      stop.scale.setScalar(1 + Math.sin(t * 5 + index) * 0.1);
+    });
+
+    visible.forEach((crate, index) => {
+      target.copy(crate.position);
+      place(rays[hidden.length + index], source, target);
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* Distance-based XZ thinning                                          */
+/* ------------------------------------------------------------------ */
+function xzDistanceThinning(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0.9, 4.4, 6.9], look: [0, 0.05, -0.3] });
+  slab(scene, { w: 5.0, d: 3.7, r: 0.4 });
+
+  const cols = 16;
+  const rows = 8;
+  const spacingX = 0.215;
+  const rowsZ = [1.52, 1.09, 0.66, 0.23, -0.2, -0.63, -1.06, -1.49];
+  const originZ = 1.74;
+
+  const pins: { mesh: THREE.Mesh; phase: number }[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = (col - (cols - 1) / 2) * spacingX + (row % 2 === 0 ? 0 : spacingX * 0.5);
+      const z = rowsZ[row];
+      const distance = Math.hypot(x * 0.9, z - originZ);
+      const keep = distance < 0.55 ? 1 : distance > 2.3 ? 0.1 : lerp(1, 0.1, (distance - 0.55) / 1.75);
+      const roll = hash(col * 7.31 + row * 19.7);
+      if (roll > keep) continue;
+      const height = 0.24 + hash(col * 3.1 + row * 5.7) * 0.18;
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.078, height, 0.078), mat(C.white));
+      pin.position.set(x, height / 2, z);
+      scene.add(pin);
+      pins.push({ mesh: pin, phase: hash(col * 1.7 + row * 9.3) * Math.PI * 2 });
+    }
+  }
+
+  const sweep = new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.02, 6, 96, Math.PI),
+    mat(C.accent, { basic: true })
+  );
+  sweep.rotation.x = -Math.PI / 2;
+  sweep.position.set(0, 0.02, originZ);
+  scene.add(sweep);
+
+
+  const update = (t: number) => {
+    const cycle = (t * 0.16) % 1;
+    sweep.scale.setScalar(0.55 + cycle * 1.85);
+
+    pins.forEach((pin) => {
+      pin.mesh.rotation.z = Math.sin(t * 1.3 + pin.phase) * 0.05;
+      pin.mesh.rotation.x = Math.cos(t * 1.1 + pin.phase) * 0.04;
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mipmapping & texture LOD                                            */
+/* ------------------------------------------------------------------ */
+function mipChecker(cells: number) {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  if (cells <= 1) {
+    ctx.fillStyle = "#e4e4ea";
+    ctx.fillRect(0, 0, size, size);
+  } else {
+    const cell = size / cells;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#c6c6d0";
+    for (let y = 0; y < cells; y += 1) {
+      for (let x = 0; x < cells; x += 1) {
+        if ((x + y) % 2 === 0) ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
+function mipmapping(): Demo {
+  const { scene, camera } = studio({ pos: [0.6, 3.4, 7.4], look: [0, 0.05, -0.3], fov: 30 });
+  slab(scene, { w: 5.2, d: 3.6, r: 0.4 });
+
+  const tiles = [
+    { z: 1.15, cells: 4 },
+    { z: 0, cells: 2 },
+    { z: -1.15, cells: 1 }
+  ];
+  const size: number = 1.1;
+  const built = tiles.map((tile) => {
+    const texture = mipChecker(tile.cells);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, 0.006, tile.z);
+    scene.add(mesh);
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(size, size)),
+      new THREE.LineBasicMaterial({ color: C.ink, transparent: true, opacity: 0.35, toneMapped: false })
+    );
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(0, 0.008, tile.z);
+    scene.add(edge);
+    return { mesh, texture };
+  });
+
+  const frame = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(size + 0.18, size + 0.18)),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.95, toneMapped: false })
+  );
+  frame.rotation.x = -Math.PI / 2;
+  frame.position.y = 0.012;
+  scene.add(frame);
+
+  const marker = sphere(0.085, C.accent);
+  scene.add(marker);
+
+  const update = (t: number) => {
+    const cycle = (Math.sin(t * 0.55) + 1) / 2;
+    const z = 1.3 - cycle * 2.6;
+    const nearest = tiles.reduce(
+      (best, tile, index) => (Math.abs(tile.z - z) < Math.abs(tiles[best].z - z) ? index : best),
+      0
+    );
+    marker.position.set(0, 0.32 + Math.sin(t * 2.2) * 0.03, z);
+    marker.scale.setScalar(1 + Math.sin(t * 3.4) * 0.07);
+    frame.position.set(0, 0.012, tiles[nearest].z);
+    frame.scale.setScalar(1 + Math.sin(t * 3.4) * 0.01);
+  };
+
+  const demo = createDemo(scene, camera, update);
+  return {
+    ...demo,
+    dispose() {
+      built.forEach((tile) => tile.texture.dispose());
+      demo.dispose();
+    }
+  };
+}
+
+
 export const scenesPerf: Record<string, () => Demo> = {
   "frame-budget": frameBudget,
   "draw-calls": drawCalls,
@@ -726,5 +980,8 @@ export const scenesPerf: Record<string, () => Demo> = {
   "texture-atlas": textureAtlas,
   "chunk-streaming": chunkStreaming,
   "gpgpu-ping-pong": gpgpuPingPong,
-  "compute-shader": computeShader
+  "compute-shader": computeShader,
+  "occlusion-culling": occlusionCulling,
+  "xz-distance-thinning": xzDistanceThinning,
+  mipmapping
 };

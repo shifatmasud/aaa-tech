@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { Demo } from "./host";
 import {
   C,
+  OUTLINE_INK,
   axo,
   clamp,
   createDemo,
@@ -824,6 +825,682 @@ function octahedralImpostor(): Demo {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 11 Parallax occlusion mapping                                       */
+/* ------------------------------------------------------------------ */
+function parallaxOcclusionMapping(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0.85, 2.9, 7.8], look: [0, 0.6, 0] });
+  slab(scene, { w: 4.9, d: 3.2, r: 0.42 });
+
+  // a heightfield carved into four crisp stepped blocks inside a neat tray
+  const tray = new THREE.Mesh(new RoundedBoxGeometry(3.1, 0.08, 2.5, 3, 0.05), mat(C.surfaceDeep));
+  tray.position.y = 0.04;
+  scene.add(tray);
+
+  const steps = [
+    { x: -1.11, height: 1.16, color: C.white },
+    { x: -0.37, height: 0.58, color: C.surfaceDeep },
+    { x: 0.37, height: 0.86, color: C.white },
+    { x: 1.11, height: 0.44, color: C.surfaceDeep }
+  ];
+  const halfWidth = 0.365;
+  const halfDepth = 0.62;
+  steps.forEach((step) => {
+    const mesh = new THREE.Mesh(
+      new RoundedBoxGeometry(halfWidth * 2, step.height, halfDepth * 2, 3, 0.045),
+      mat(step.color)
+    );
+    mesh.position.set(step.x, step.height / 2, 0);
+    scene.add(mesh);
+  });
+  const heightAt = (x: number, z: number) => {
+    if (Math.abs(z) > halfDepth) return 0.08;
+    for (const step of steps) {
+      if (Math.abs(x - step.x) <= halfWidth) return step.height;
+    }
+    return 0.08;
+  };
+
+  const dir = new THREE.Vector3(0.62, -0.7, -0.24).normalize();
+  const origin = new THREE.Vector3();
+  const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 8), mat(C.accent, { basic: true }));
+  scene.add(ray);
+  const hitDot = sphere(0.085, C.accent);
+  scene.add(hitDot);
+  const stepDots = Array.from({ length: 7 }, () => {
+    const dot = sphere(0.024, C.accent);
+    scene.add(dot);
+    return dot;
+  });
+
+  const probe = new THREE.Vector3();
+
+  const update = (t: number) => {
+    origin.set(-1.85 + Math.sin(t * 0.3) * 0.12, 2.15 + Math.sin(t * 0.42) * 0.16, 0.52);
+
+    let previous = 0;
+    let hitT = 2.6;
+    for (let i = 1; i <= 52; i += 1) {
+      const distance = i * 0.05;
+      probe.copy(origin).addScaledVector(dir, distance);
+      if (probe.y <= heightAt(probe.x, probe.z)) {
+        hitT = distance;
+        break;
+      }
+      previous = distance;
+    }
+    let lo = Math.max(0, previous - 0.05);
+    let hi = hitT;
+    for (let i = 0; i < 14; i += 1) {
+      const mid = (lo + hi) / 2;
+      probe.copy(origin).addScaledVector(dir, mid);
+      if (probe.y <= heightAt(probe.x, probe.z)) hi = mid;
+      else lo = mid;
+    }
+    hitT = hi;
+
+    ray.position.copy(origin).addScaledVector(dir, hitT / 2);
+    ray.scale.y = Math.max(0.02, hitT);
+    ray.quaternion.setFromUnitVectors(UP, dir);
+
+    const spacing = 0.17;
+    const used = Math.min(stepDots.length, Math.floor(hitT / spacing));
+    stepDots.forEach((dot, index) => {
+      if (index >= used) {
+        dot.visible = false;
+        return;
+      }
+      dot.visible = true;
+      dot.position.copy(origin).addScaledVector(dir, spacing * (index + 1));
+      const pulse = Math.max(0, Math.sin(t * 4.6 - index * 0.85));
+      dot.scale.setScalar(0.75 + pulse * 0.7);
+    });
+
+    hitDot.position.copy(origin).addScaledVector(dir, hitT);
+    hitDot.scale.setScalar(1 + Math.sin(t * 4.6) * 0.08);
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 12 Raymarching (SDF)                                                */
+/* ------------------------------------------------------------------ */
+function raymarching(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.5, 8.0], look: [0.1, 0.6, 0] });
+  slab(scene, { w: 4.9, d: 3.0, r: 0.4 });
+
+  const radius = 0.3;
+  const axisA = new THREE.Vector3(0.82, 0.3, -0.15);
+  const axisB = new THREE.Vector3(0.82, 1.0, -0.15);
+  const ab = axisB.clone().sub(axisA);
+
+  const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(radius, 0.7, 8, 24), mat(C.white));
+  capsule.position.set(0.82, 0.65, -0.15);
+  scene.add(capsule);
+
+  const ap = new THREE.Vector3();
+  const sdf = (p: THREE.Vector3) => {
+    ap.copy(p).sub(axisA);
+    const h = clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
+    const dx = ap.x - ab.x * h;
+    const dy = ap.y - ab.y * h;
+    const dz = ap.z - ab.z * h;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz) - radius;
+  };
+
+  // crisp billboard circle for each step's distance sphere
+  const circlePoints: THREE.Vector3[] = [];
+  for (let i = 0; i <= 64; i += 1) {
+    const a = (i / 64) * Math.PI * 2;
+    circlePoints.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
+  }
+  const rings = Array.from({ length: 5 }, () => {
+    const material = new THREE.LineBasicMaterial({ color: C.secondary, transparent: true, opacity: 0.55, toneMapped: false });
+    const ringLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePoints), material);
+    scene.add(ringLine);
+    return ringLine;
+  });
+
+  const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 8), mat(C.accent, { basic: true }));
+  scene.add(ray);
+  const hitDot = sphere(0.065, C.accent);
+  scene.add(hitDot);
+
+  const origin = new THREE.Vector3();
+  const aim = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const walker = new THREE.Vector3();
+
+  const update = (t: number) => {
+    origin.set(-1.35, 0.86 + Math.sin(t * 0.4) * 0.04, 0.55);
+    aim.set(0.82, 0.7 + Math.sin(t * 0.5) * 0.04, -0.15);
+    dir.copy(aim).sub(origin).normalize();
+    walker.copy(origin);
+    for (let i = 0; i < 24; i += 1) {
+      const distance = sdf(walker);
+      if (distance < 0.015) break;
+      walker.addScaledVector(dir, Math.max(distance, 0.03));
+    }
+
+    const hit = walker;
+    const travelled = Math.max(0.02, origin.distanceTo(hit));
+    ray.position.copy(origin).addScaledVector(dir, travelled / 2);
+    ray.scale.y = travelled;
+    ray.quaternion.setFromUnitVectors(UP, dir);
+    hitDot.position.copy(hit);
+    hitDot.scale.setScalar(1 + Math.sin(t * 5) * 0.08);
+
+    // five marching samples behind the hit, each ring as big as its distance
+    const back = [1.05, 0.74, 0.48, 0.27, 0.11];
+    const active = Math.floor(t * 1.9) % back.length;
+    rings.forEach((ringLine, index) => {
+      const gap = back[index];
+      if (gap >= travelled) {
+        ringLine.visible = false;
+        return;
+      }
+      ringLine.visible = true;
+      const point = origin.clone().addScaledVector(dir, travelled - gap);
+      ringLine.position.copy(point);
+      ringLine.quaternion.copy(camera.quaternion);
+      const radius = clamp(Math.abs(sdf(point)), 0.05, 0.62);
+      ringLine.scale.setScalar(radius * (index === active ? 1.04 + Math.sin(t * 6) * 0.03 : 1));
+      const material = ringLine.material as THREE.LineBasicMaterial;
+      material.color.setHex(index === active ? C.accent : C.secondary);
+      material.opacity = index === active ? 0.95 : 0.5;
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 13 Software analytic raytracing                                     */
+/* ------------------------------------------------------------------ */
+function analyticRaytracing(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.4, 3.4, 8.0], look: [0.05, 0.6, 0] });
+  slab(scene, { w: 4.9, d: 3.1, r: 0.4 });
+
+  const centre = new THREE.Vector3(0.45, 0.75, -0.1);
+  const radius = 0.75;
+  const ball = sphere(radius, C.white);
+  ball.position.copy(centre);
+  scene.add(ball);
+
+  const incoming = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 1, 8), mat(C.accent, { basic: true }));
+  const bounce = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 8), mat(C.accent, { basic: true }));
+  scene.add(incoming, bounce);
+
+  const normalTick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1, 6), mat(C.ink, { basic: true }));
+  scene.add(normalTick);
+
+  const hitDot = sphere(0.08, C.accent);
+  scene.add(hitDot);
+
+  const arcPoints = Array.from({ length: 26 }, () => new THREE.Vector3());
+  const arc = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(arcPoints),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.9, toneMapped: false })
+  );
+  scene.add(arc);
+
+  const origin = new THREE.Vector3(-2.2, 1.72, -0.35);
+  const aim = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const oc = new THREE.Vector3();
+  const hit = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const reflected = new THREE.Vector3();
+  const arcDir = new THREE.Vector3();
+
+  const place = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => {
+    const delta = to.clone().sub(from);
+    const length = Math.max(0.02, delta.length());
+    mesh.position.copy(from).addScaledVector(delta, 0.5);
+    mesh.scale.set(1, length, 1);
+    mesh.quaternion.setFromUnitVectors(UP, delta.normalize());
+  };
+
+  const update = (t: number) => {
+    // aim point sweeps across the upper-left face of the sphere
+    aim.set(centre.x + 0.02, centre.y + 0.62 + Math.sin(t * 0.45) * 0.06, centre.z + 0.3);
+    dir.copy(aim).sub(origin).normalize();
+
+    oc.copy(origin).sub(centre);
+    const b = oc.dot(dir);
+    const c = oc.dot(oc) - radius * radius;
+    const discriminant = b * b - c;
+    if (discriminant <= 0) return;
+    const distance = -b - Math.sqrt(discriminant);
+    if (distance <= 0) return;
+
+    hit.copy(origin).addScaledVector(dir, distance);
+    normal.copy(hit).sub(centre).normalize();
+    reflected.copy(dir).addScaledVector(normal, -2 * dir.dot(normal)).normalize();
+
+    place(incoming, origin, hit);
+    place(bounce, hit, hit.clone().addScaledVector(reflected, 1.45));
+    place(normalTick, hit, hit.clone().addScaledVector(normal, 0.38));
+    hitDot.position.copy(hit);
+    hitDot.scale.setScalar(1 + Math.sin(t * 5.5) * 0.08);
+
+    const from = dir.clone().multiplyScalar(-1);
+    for (let i = 0; i < arcPoints.length; i += 1) {
+      const s = i / (arcPoints.length - 1);
+      arcDir.copy(from).lerp(reflected, s).normalize();
+      arcPoints[i].copy(hit).addScaledVector(arcDir, 0.4);
+    }
+    const attribute = arc.geometry.getAttribute("position") as THREE.BufferAttribute;
+    arcPoints.forEach((point, index) => attribute.setXYZ(index, point.x, point.y, point.z));
+    attribute.needsUpdate = true;
+    arc.geometry.computeBoundingSphere();
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 14 Global illumination                                              */
+/* ------------------------------------------------------------------ */
+function globalIllumination(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.4, 8.0], look: [0, 0.6, 0] });
+  slab(scene, { w: 5.2, d: 3.2, r: 0.42 });
+
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(1.35, 1.5, 0.24, 3, 0.06), mat(C.white));
+  wall.position.set(-0.78, 0.75, -0.72);
+  scene.add(wall);
+
+  const crate = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.78, 0.78, 3, 0.08), mat(C.surface));
+  crate.position.set(0.92, 0.39, 0.55);
+  scene.add(crate);
+
+  const lightPos = new THREE.Vector3(-0.25, 2.5, 0.98);
+  const wallHit = new THREE.Vector3(-0.8, 1.12, -0.58);
+  const targets = [
+    new THREE.Vector3(0.52, 0.16, 0.28),
+    new THREE.Vector3(0.52, 0.42, 0.58),
+    new THREE.Vector3(0.68, 0.76, 0.46)
+  ];
+
+  const light = sphere(0.095, C.accent);
+  light.position.copy(lightPos);
+  scene.add(light);
+
+  scene.add(arrow3(lightPos, wallHit, 0.013, C.accent));
+  targets.forEach((target) => scene.add(arrow3(wallHit, target, 0.012, C.accent)));
+
+  // soft reflected wash where the bounce lands on the shaded crate
+  const wash = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.62),
+    mat(C.accent, { basic: true, opacity: 0.2 })
+  );
+  wash.rotation.y = -Math.PI / 2;
+  wash.position.set(0.525, 0.42, 0.55);
+  scene.add(wash);
+
+  const pulsePrimary = sphere(0.045, C.accent);
+  const pulseBounce = Array.from({ length: 3 }, () => sphere(0.038, C.accent));
+  scene.add(pulsePrimary, ...pulseBounce);
+
+  const update = (t: number) => {
+    light.position.y = lightPos.y + Math.sin(t * 1.1) * 0.03;
+    light.scale.setScalar(1 + Math.sin(t * 3) * 0.05);
+
+    const primary = (t * 0.55) % 1;
+    pulsePrimary.position.copy(lightPos).lerp(wallHit, primary);
+    pulsePrimary.visible = primary < 0.98;
+
+    pulseBounce.forEach((pulse, index) => {
+      const s = (t * 0.42 + index * 0.33) % 1;
+      pulse.position.copy(wallHit).lerp(targets[index], s);
+      pulse.visible = s < 0.98;
+      pulse.scale.setScalar(1 + Math.sin(t * 5 + index) * 0.1);
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 15 Subsurface scattering                                            */
+/* ------------------------------------------------------------------ */
+function subsurfaceScattering(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.4, 3.4, 8.0], look: [0, 0.72, 0] });
+  slab(scene, { w: 4.9, d: 3.1, r: 0.4 });
+
+  const tilt = -0.34;
+  const form = new THREE.Mesh(new RoundedBoxGeometry(1.6, 1.7, 0.4, 4, 0.19), mat(C.white));
+  form.position.set(0.12, 0.85, 0.2);
+  form.rotation.y = tilt;
+  scene.add(form);
+
+  const normal = new THREE.Vector3(Math.sin(tilt), 0, Math.cos(tilt));
+  const front = form.position.clone().addScaledVector(normal, 0.225);
+  const back = form.position.clone().addScaledVector(normal, -0.215);
+
+  const halo = new THREE.Mesh(
+    new THREE.CircleGeometry(0.5, 48),
+    mat(C.accent, { basic: true, opacity: 0.2 })
+  );
+  halo.scale.set(0.6, 1.25, 1);
+  halo.position.copy(front).addScaledVector(normal, 0.004);
+  halo.rotation.y = tilt;
+  scene.add(halo);
+
+  const core = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.98, 0.026, 3, 0.06), mat(C.accent, { basic: true }));
+  core.position.copy(front).addScaledVector(normal, 0.016);
+  core.rotation.y = tilt;
+  scene.add(core);
+
+  const lightHome = new THREE.Vector3(-0.72, 1.78, -0.9);
+  const light = sphere(0.18, C.accent);
+  light.position.copy(lightHome);
+  scene.add(light);
+
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 8), mat(C.accent, { basic: true }));
+  scene.add(beam);
+
+  const place = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => {
+    const delta = to.clone().sub(from);
+    const length = Math.max(0.02, delta.length());
+    mesh.position.copy(from).addScaledVector(delta, 0.5);
+    mesh.scale.set(1, length, 1);
+    mesh.quaternion.setFromUnitVectors(UP, delta.normalize());
+  };
+
+  const update = (t: number) => {
+    light.position.set(lightHome.x, lightHome.y + Math.sin(t * 1.2) * 0.04, lightHome.z);
+    light.scale.setScalar(1 + Math.sin(t * 3.2) * 0.05);
+    place(beam, light.position, back.clone().setY(back.y + 0.42));
+    core.scale.x = 1 + Math.sin(t * 2.4) * 0.14;
+    halo.scale.x = 1 + Math.sin(t * 2.4) * 0.08;
+    form.rotation.y = tilt + Math.sin(t * 0.5) * 0.025;
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 16 Volumetrics                                                      */
+/* ------------------------------------------------------------------ */
+function volumetrics(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.4, 3.6, 7.8], look: [0, 0.78, 0] });
+  slab(scene, { w: 4.8, d: 3.0, r: 0.42 });
+
+  const levels = [
+    { radius: 1.06, y: 0.28 },
+    { radius: 0.8, y: 0.6 },
+    { radius: 0.55, y: 0.92 }
+  ];
+  const discs = levels.map((level) => {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(level.radius, level.radius, 0.09, 56), mat(C.surface));
+    disc.position.set(0, level.y, 0);
+    scene.add(disc);
+    return disc;
+  });
+
+  const apex = new THREE.Vector3(0, 1.72, 0);
+  const light = sphere(0.11, C.accent);
+  light.position.copy(apex);
+  scene.add(light);
+
+  [0, Math.PI].forEach((angle) => {
+    const rim = new THREE.Vector3(Math.cos(angle) * levels[0].radius, levels[0].y, Math.sin(angle) * levels[0].radius);
+    const delta = rim.clone().sub(apex);
+    const edge = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.009, 0.009, 1, 6),
+      mat(C.accent, { basic: true, opacity: 0.6 })
+    );
+    edge.position.copy(apex).addScaledVector(delta, 0.5);
+    edge.scale.y = delta.length();
+    edge.quaternion.setFromUnitVectors(UP, delta.clone().normalize());
+    scene.add(edge);
+  });
+
+
+  const shafts = levels.map((level) => {
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(level.radius * 0.94, 0.008, 6, 72),
+      mat(C.accent, { basic: true, opacity: 0.45 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, level.y + 0.05, 0);
+    scene.add(rim);
+    return rim;
+  });
+
+  const update = (t: number) => {
+    discs.forEach((disc, index) => {
+      disc.position.y = levels[index].y + Math.sin(t * 0.7 - index * 0.8) * 0.018;
+    });
+    light.position.y = apex.y + Math.sin(t * 1.1) * 0.03;
+    light.scale.setScalar(1 + Math.sin(t * 3.4) * 0.06);
+    shafts.forEach((shaft, index) => {
+      shaft.position.y = discs[index].position.y + 0.055;
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 17 Exponential fog                                                  */
+/* ------------------------------------------------------------------ */
+function exponentialFog(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [0.9, 3.0, 7.6], look: [0, 0.7, -0.1] });
+  slab(scene, { w: 5.2, d: 3.8, r: 0.42, color: C.surface });
+
+  const white = new THREE.Color(C.white);
+  const mist = new THREE.Color(C.surface);
+
+  [-1.35, -0.68, 0, 0.68, 1.35].forEach((z, index) => {
+    const depth = (1.55 - z) / 2.9;
+    const height = 1.72 - index * 0.22;
+    const material = new THREE.MeshToonMaterial({ color: C.white });
+    material.toneMapped = false;
+    material.color.copy(white).lerp(mist, Math.min(1, depth * 1.15));
+    material.opacity = 1 - 0.5 * depth;
+    material.transparent = material.opacity < 0.95;
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.56, height, 0.56, 3, 0.06), material);
+    pillar.position.set(index % 2 === 0 ? 0.08 : 0.32, height / 2, z);
+    scene.add(pillar);
+  });
+
+  // exponential falloff curve standing along the right edge of the slab
+  const curvePoints: THREE.Vector3[] = [];
+  for (let i = 0; i <= 48; i += 1) {
+    const z = 1.55 - (i / 48) * 3.1;
+    const rise = 1 - Math.exp(-2.0 * (1.55 - z));
+    curvePoints.push(new THREE.Vector3(1.78, 0.04 + rise * 1.5, z));
+  }
+  scene.add(polyline(curvePoints, C.accent, 1));
+
+  scene.add(
+    polyline(
+      [new THREE.Vector3(1.78, 0.02, 1.55), new THREE.Vector3(1.78, 0.02, -1.55)],
+      C.secondary,
+      0.45
+    )
+  );
+
+  const marker = sphere(0.07, C.accent);
+  scene.add(marker);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6), mat(C.accent, { basic: true }));
+  scene.add(stem);
+
+  const update = (t: number) => {
+    const p = (t * 0.12) % 1;
+    const z = 1.55 - p * 3.1;
+    const rise = 1 - Math.exp(-2.0 * (1.55 - z));
+    marker.position.set(1.78, 0.04 + rise * 1.5, z);
+    marker.scale.setScalar(1 + Math.sin(t * 4) * 0.07);
+    const length = Math.max(0.02, marker.position.y - 0.02);
+    stem.position.set(1.78, 0.02 + length / 2, z);
+    stem.scale.set(1, length, 1);
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 18 Ambient occlusion                                                */
+/* ------------------------------------------------------------------ */
+function ambientOcclusion(): Demo {
+  const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.0, 3.2, 7.8], look: [0, 0.55, 0] });
+  slab(scene, { w: 4.9, d: 3.3, r: 0.42 });
+
+  const blockA = new THREE.Mesh(new RoundedBoxGeometry(1.8, 1.05, 0.9, 3, 0.07), mat(C.white));
+  blockA.position.set(-0.55, 0.525, -0.55);
+  scene.add(blockA);
+
+  const blockB = new THREE.Mesh(new RoundedBoxGeometry(0.9, 1.05, 1.7, 3, 0.07), mat(C.white));
+  blockB.position.set(0.75, 0.525, 0.35);
+  scene.add(blockB);
+
+  // contact AO: a dark skirt under each block and a soft band along the inner crease
+  const skirt = (w: number, d: number, x: number, z: number) => {
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(w + 0.26, d + 0.26),
+      new THREE.MeshBasicMaterial({
+        color: OUTLINE_INK,
+        transparent: true,
+        opacity: 0.15,
+        depthWrite: false,
+        toneMapped: false
+      })
+    );
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(x, 0.004, z);
+    plane.renderOrder = -1;
+    scene.add(plane);
+    return plane;
+  };
+  skirt(1.8, 0.9, -0.55, -0.55);
+  skirt(0.9, 1.7, 0.75, 0.35);
+
+  const crease = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.04, 0.07), mat(OUTLINE_INK, { basic: true, opacity: 0.55 }));
+  crease.position.set(0.305, 0.52, -0.075);
+  scene.add(crease);
+
+  const baseSeam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 1.62), mat(OUTLINE_INK, { basic: true, opacity: 0.4 }));
+  baseSeam.position.set(0.295, 0.015, 0.75);
+  scene.add(baseSeam);
+
+  const corner = new THREE.Vector3(0.305, 1.05, -0.075);
+  const arc = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(Array.from({ length: 25 }, () => new THREE.Vector3())),
+    new THREE.LineBasicMaterial({ color: C.accent, transparent: true, opacity: 0.9, toneMapped: false })
+  );
+  scene.add(arc);
+
+  const sampleDot = sphere(0.06, C.accent);
+  scene.add(sampleDot);
+  const sampleRay = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1, 6), mat(C.accent, { basic: true }));
+  scene.add(sampleRay);
+
+  const place = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => {
+    const delta = to.clone().sub(from);
+    const length = Math.max(0.02, delta.length());
+    mesh.position.copy(from).addScaledVector(delta, 0.5);
+    mesh.scale.set(1, length, 1);
+    mesh.quaternion.setFromUnitVectors(UP, delta.normalize());
+  };
+
+  const attribute = arc.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const point = new THREE.Vector3();
+
+  const update = (t: number) => {
+    const azimuth = 0.6 + Math.sin(t * 0.35) * 0.45;
+    const u = new THREE.Vector3(Math.cos(azimuth), 0, Math.sin(azimuth));
+    for (let i = 0; i < 25; i += 1) {
+      const theta = (i / 24) * Math.PI;
+      point
+        .copy(corner)
+        .addScaledVector(u, Math.cos(theta) * 0.78)
+        .add(new THREE.Vector3(0, Math.sin(theta) * 0.78, 0));
+      attribute.setXYZ(i, point.x, point.y, point.z);
+    }
+    attribute.needsUpdate = true;
+    arc.geometry.computeBoundingSphere();
+
+    const sweep = 0.35 + ((t * 0.35) % 1) * 0.5;
+    const theta = sweep * Math.PI;
+    point.copy(corner).addScaledVector(u, Math.cos(theta) * 0.78).add(new THREE.Vector3(0, Math.sin(theta) * 0.78, 0));
+    sampleDot.position.copy(point);
+    sampleDot.scale.setScalar(1 + Math.sin(t * 5) * 0.08);
+    place(sampleRay, corner, point);
+  };
+
+  return createDemo(scene, camera, update);
+}
+
+/* ------------------------------------------------------------------ */
+/* 19 Depth of field                                                   */
+/* ------------------------------------------------------------------ */
+function depthOfField(): Demo {
+  const { scene, camera } = studio({ pos: [0.8, 2.9, 7.8], look: [0, 0.5, -0.2], fov: 28 });
+  slab(scene, { w: 5.2, d: 3.6, r: 0.4 });
+
+  const heights = [1.05, 1.35, 1.05];
+  const xs = [-1.15, 0, 1.15];
+  const zs = [1.0, 0, -1.0];
+
+  const makePillar = (x: number, z: number, height: number, sharp: boolean) => {
+    const material = mat(C.white, { own: !sharp });
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(0.34, height, 0.34, 3, 0.05), material);
+    mesh.position.set(x, height / 2, z);
+    if (!sharp) {
+      (material as THREE.MeshToonMaterial).transparent = true;
+      (material as THREE.MeshToonMaterial).opacity = 0.55;
+    }
+    scene.add(mesh);
+    return mesh;
+  };
+
+  makePillar(xs[0], zs[0], heights[0], false);
+  makePillar(xs[1], zs[1], heights[1], true);
+  makePillar(xs[2], zs[2], heights[2], false);
+
+  // ghosted bokeh outlines around the out-of-focus pillars
+  const ghosts: THREE.Mesh[] = [];
+  [0, 2].forEach((index) => {
+    const z = zs[index];
+    const x = xs[index];
+    const height = heights[index];
+    [1.06, 1.14, 1.24].forEach((scale, ring) => {
+      const ghost = new THREE.Mesh(
+        new RoundedBoxGeometry(0.34 * scale, height * scale, 0.34 * scale, 2, 0.05),
+        mat(C.secondary, { basic: true, opacity: 0.14 - ring * 0.03 })
+      );
+      ghost.position.set(x, (height * scale) / 2, z);
+      scene.add(ghost);
+      ghosts.push(ghost);
+    });
+  });
+
+  const focalRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.45, 64),
+    mat(C.accent, { basic: true, side: THREE.DoubleSide })
+  );
+  focalRing.rotation.x = -Math.PI / 2;
+  focalRing.position.set(0, 0.012, 0);
+  scene.add(focalRing);
+
+  const bracket = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.03), mat(C.accent, { basic: true }));
+  bracket.position.set(0, 0.01, 0);
+  scene.add(bracket);
+
+  const update = (t: number) => {
+    focalRing.scale.setScalar(1 + Math.sin(t * 2.2) * 0.05);
+    ghosts.forEach((ghost, index) => {
+      ghost.scale.setScalar(1 + Math.sin(t * 1.4 + index) * 0.02);
+    });
+  };
+
+  return createDemo(scene, camera, update);
+}
+
 export const scenes3d: Record<string, () => Demo> = {
   raycasting,
   normals,
@@ -834,5 +1511,14 @@ export const scenes3d: Record<string, () => Demo> = {
   billboarding,
   quaternions,
   "z-fighting": zFighting,
-  "octahedral-impostor": octahedralImpostor
+  "octahedral-impostor": octahedralImpostor,
+  "parallax-occlusion-mapping": parallaxOcclusionMapping,
+  raymarching,
+  "analytic-raytracing": analyticRaytracing,
+  "global-illumination": globalIllumination,
+  "subsurface-scattering": subsurfaceScattering,
+  volumetrics,
+  "exponential-fog": exponentialFog,
+  "ambient-occlusion": ambientOcclusion,
+  "depth-of-field": depthOfField
 };
