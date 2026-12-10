@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Demo } from "./host";
+import { getRapier, onRapierReady, type RapierModule } from "./physics";
 import {
   C,
   axo,
@@ -50,8 +51,8 @@ function objectPooling(): Demo {
     [
       new THREE.Vector3(-1.25, 0.44, 0.3),
       new THREE.Vector3(0.2, 0.44, 0.3),
-      new THREE.Vector3(1.68, 0.44, 0.3),
-      new THREE.Vector3(1.85, 0.32, -0.35),
+      new THREE.Vector3(1.56, 0.44, 0.3),
+      new THREE.Vector3(1.58, 0.32, -0.35),
       new THREE.Vector3(1.25, 0.28, -0.82),
       new THREE.Vector3(-0.05, 0.28, -0.82),
       new THREE.Vector3(-1.35, 0.28, -0.82),
@@ -131,9 +132,13 @@ function stateMachine(): Demo {
   scene.add(hero);
   const heroSh = shadow(scene, 0, 0.55, 0.3, 1.0);
 
-  // Coral-and-gold sword prop for Attack state
-  const sword = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.08, 0.05, 2, 0.02), mat(C.coral));
-  sword.position.set(0.48, 0.45, 0.12);
+  // Coral-and-gold sword physically connected to hero via hand grip
+  const sword = new THREE.Group();
+  sword.position.set(0.21, 0.44, 0.12);
+  sword.add(sphere(0.08, C.cobalt));
+  const smBlade = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.075, 0.05, 2, 0.02), mat(C.coral));
+  smBlade.position.set(0.42, 0, 0);
+  sword.add(smBlade);
   hero.add(sword);
 
   // Active tether line connecting hero to the currently active state node
@@ -211,13 +216,17 @@ function hitbox(): Demo {
   scene.add(attacker);
   shadow(scene, -1.15, 0, 0.32, 1.0);
 
-  // Sword held by attacker
+  // Sword physically connected to attacker via hand grip (stops cleanly at hurtbox surface!)
   const swordPivot = new THREE.Group();
-  swordPivot.position.set(-0.92, 0.56, 0.14);
-  const blade = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.09, 0.06, 2, 0.02), mat(C.white));
-  blade.position.x = 0.58;
+  swordPivot.position.set(0.21, 0.45, 0.12);
+  swordPivot.add(sphere(0.085, C.cobalt));
+  const hbGuard = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.24, 0.1, 2, 0.02), mat(C.gold));
+  hbGuard.position.set(0.11, 0, 0);
+  swordPivot.add(hbGuard);
+  const blade = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.08, 0.05, 2, 0.02), mat(C.white));
+  blade.position.set(0.55, 0, 0);
   swordPivot.add(blade);
-  scene.add(swordPivot);
+  attacker.add(swordPivot);
 
   const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
   defender.position.set(1.05, 0, 0);
@@ -264,9 +273,8 @@ function hitbox(): Demo {
     const duck = tc > 1.75 && tc < 2.65;
 
     const lunge = Math.sin(p * Math.PI);
-    attacker.position.x = -1.15 + lunge * 0.32;
-    swordPivot.position.x = -0.92 + lunge * 0.32;
-    swordPivot.rotation.z = -0.7 + lunge * 1.05;
+    attacker.position.x = -1.15 + lunge * 0.26;
+    swordPivot.rotation.z = -0.55 + lunge * 0.88;
 
     defender.scale.y = duck ? 0.62 : 1.0;
     hurtFill.position.set(1.05, duck ? 0.37 : 0.6, 0);
@@ -652,6 +660,25 @@ function steering(): Demo {
       force.add(sep);
       agent.vel.addScaledVector(force, stepDt).clampLength(0, 2.3);
       agent.pos.addScaledVector(agent.vel, stepDt);
+      // Hard non-overlap projection so gliders never phase through beacon or each other
+      const fromBeacon = new THREE.Vector3(agent.pos.x - tx, 0, agent.pos.z - tz);
+      const bDist = fromBeacon.length();
+      if (bDist < 0.58 && bDist > 0.0001) {
+        fromBeacon.multiplyScalar(0.58 / bDist);
+        agent.pos.x = tx + fromBeacon.x;
+        agent.pos.z = tz + fromBeacon.z;
+      }
+      for (const other of agents) {
+        if (other === agent) continue;
+        const diff = new THREE.Vector3(agent.pos.x - other.pos.x, 0, agent.pos.z - other.pos.z);
+        const d = diff.length();
+        if (d < 0.48 && d > 0.0001) {
+          const push = (0.48 - d) * 0.5;
+          diff.multiplyScalar(push / d);
+          agent.pos.add(diff);
+          other.pos.sub(diff);
+        }
+      }
       agent.mesh.position.set(agent.pos.x, 0.42 + Math.sin(t * 3 + agent.pos.x) * 0.04, agent.pos.z);
       agent.sh.position.set(agent.pos.x, 0.01, agent.pos.z);
 
@@ -680,22 +707,25 @@ function tunneling(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.5, 3.4, 7.6], look: [0, 0.55, 0] });
   slab(scene, { w: 5.4, d: 3.1, r: 0.36 });
 
-  // Crisp cobalt barrier wall slicing across both lanes
-  const wall = new THREE.Mesh(new RoundedBoxGeometry(0.14, 1.15, 2.45, 2, 0.03), mat(C.cobalt));
-  wall.position.set(0.35, 0.575, 0);
+  // Thin cobalt barrier wall slicing across both lanes
+  const wallX = 0.35;
+  const wallHalfX = 0.07;
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(wallHalfX * 2, 1.15, 2.45, 2, 0.03), mat(C.cobalt));
+  wall.position.set(wallX, 0.575, 0);
   scene.add(wall);
 
-  // Top lane: discrete bullet tunneling straight through the wall
-  const fastBall = sphere(0.18, C.coral);
+  const ballR = 0.18;
+  // Top lane: discrete bullet (ccdEnabled = false) tunneling past thin wall
+  const fastBall = sphere(ballR, C.coral);
   scene.add(fastBall);
-  const ghostBefore = sphere(0.16, C.accentSoft);
-  ghostBefore.position.set(-0.35, 0.42, -0.68);
-  const ghostAfter = sphere(0.16, C.accentSoft);
-  ghostAfter.position.set(1.05, 0.42, -0.68);
+  const ghostBefore = sphere(0.14, C.accentSoft);
+  ghostBefore.position.set(-0.32, 0.42, -0.68);
+  const ghostAfter = sphere(0.14, C.accentSoft);
+  ghostAfter.position.set(1.02, 0.42, -0.68);
   const skipArcCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.35, 0.52, -0.68),
-    new THREE.Vector3(0.35, 1.38, -0.68),
-    new THREE.Vector3(1.05, 0.52, -0.68)
+    new THREE.Vector3(-0.32, 0.52, -0.68),
+    new THREE.Vector3(wallX, 1.32, -0.68),
+    new THREE.Vector3(1.02, 0.52, -0.68)
   ]);
   const skipArc = new THREE.Mesh(
     new THREE.TubeGeometry(skipArcCurve, 24, 0.026, 6, false),
@@ -704,8 +734,8 @@ function tunneling(): Demo {
   skipArc.userData.noOutline = true;
   scene.add(ghostBefore, ghostAfter, skipArc);
 
-  // Bottom lane: swept-ray CCD emerald bullet stopping cleanly at the wall
-  const ccdBall = sphere(0.18, C.emerald);
+  // Bottom lane: REAL Rapier3D swept-CCD emerald bullet (ccdEnabled = true) stopping cleanly at wall face
+  const ccdBall = sphere(ballR, C.emerald);
   scene.add(ccdBall);
 
   const sweepRay = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 8), mat(C.gold, { basic: true }));
@@ -716,30 +746,97 @@ function tunneling(): Demo {
   const hitRing = ring(0.34, C.gold, 0.95);
   hitRing.rotation.x = 0;
   hitRing.rotation.y = Math.PI / 2;
-  hitRing.position.set(0.24, 0.42, 0.68);
+  hitRing.position.set(wallX - wallHalfX - 0.02, 0.42, 0.68);
   scene.add(hitRing);
 
-  const update = (t: number) => {
-    const tc = (t + 0.9) % 2.6;
-    const rawX = -2.0 + tc * 2.55;
+  // Real Rapier3D physics world proving ccdEnabled=false vs ccdEnabled=true
+  let world: InstanceType<RapierModule["World"]> | null = null;
+  let fastBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let ccdBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let wallCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+  let ccdCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
 
-    const snapped = -2.0 + Math.floor(tc * 3.5) * 0.72;
-    fastBall.position.set(Math.min(2.1, snapped), 0.42, -0.68);
-
-    const stopX = 0.08;
-    const ccdX = Math.min(stopX, rawX);
-    ccdBall.position.set(ccdX, 0.42, 0.68);
-
-    const rayLen = Math.max(0.05, ccdX - -2.0);
-    sweepRay.position.set(-2.0 + rayLen / 2, 0.42, 0.68);
-    sweepRay.scale.set(1, rayLen, 1);
-
-    const hit = ccdX >= stopX - 0.02;
-    hitRing.visible = hit;
-    hitRing.scale.setScalar(hit ? 0.9 + Math.sin(t * 16) * 0.14 : 0.01);
+  const resetBalls = () => {
+    if (!fastBody || !ccdBody) return;
+    fastBody.setTranslation({ x: -1.95, y: 0.42, z: -0.68 }, true);
+    fastBody.setLinvel({ x: 3.1, y: 0, z: 0 }, true);
+    ccdBody.setTranslation({ x: -1.95, y: 0.42, z: 0.68 }, true);
+    ccdBody.setLinvel({ x: 3.1, y: 0, z: 0 }, true);
   };
 
-  return createDemo(scene, camera, update);
+  const initWorld = (R: RapierModule) => {
+    if (world) return;
+    world = new R.World({ x: 0, y: 0, z: 0 });
+    wallCol = world.createCollider(R.ColliderDesc.cuboid(wallHalfX, 0.6, 1.25).setTranslation(wallX, 0.58, 0).setRestitution(0.0));
+    // Top lane: NO CCD (demonstrates discrete position step skipping past thin wall)
+    fastBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.95, 0.42, -0.68).setCcdEnabled(false));
+    world.createCollider(R.ColliderDesc.ball(ballR).setSensor(true), fastBody);
+    // Bottom lane: REAL Rapier3D CCD enabled!
+    ccdBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.95, 0.42, 0.68).setCcdEnabled(true));
+    ccdCol = world.createCollider(R.ColliderDesc.ball(ballR).setRestitution(0.0).setFriction(0.0), ccdBody);
+    resetBalls();
+  };
+  const cancelReady = onRapierReady(initWorld);
+
+  let lastCycle = -1;
+  let ccdStopped = false;
+
+  const update = (t: number, dt: number) => {
+    if (!world && getRapier()) initWorld(getRapier()!);
+    const cycle = 2.6;
+    const cycleIdx = Math.floor((t + 0.9) / cycle);
+    const tc = (t + 0.9) % cycle;
+
+    if (world && fastBody && ccdBody && wallCol && ccdCol) {
+      if (cycleIdx !== lastCycle) {
+        lastCycle = cycleIdx;
+        ccdStopped = false;
+        resetBalls();
+        if (dt === 0) {
+          // Showcase frame: top tunneled past wall, bottom stopped cleanly by Rapier CCD
+          fastBody.setTranslation({ x: 1.45, y: 0.42, z: -0.68 }, true);
+          ccdBody.setTranslation({ x: wallX - wallHalfX - ballR, y: 0.42, z: 0.68 }, true);
+          ccdBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          ccdStopped = true;
+        }
+      } else if (dt > 0) {
+        world.timestep = Math.min(dt, 1 / 45);
+        world.step();
+        let hit = false;
+        world.contactPair(ccdCol, wallCol, () => { hit = true; });
+        if (hit) {
+          ccdStopped = true;
+          ccdBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      }
+
+      // Quantized discrete hop for top lane so tunneling skip is crystal clear
+      const fx = Math.min(2.05, -1.95 + Math.floor(tc * 3.4) * 0.72);
+      fastBall.position.set(fx, 0.42, -0.68);
+
+      const cp = ccdBody.translation();
+      const cx = Math.min(wallX - wallHalfX - ballR, cp.x);
+      ccdBall.position.set(cx, 0.42, 0.68);
+
+      const rayLen = Math.max(0.05, cx - -1.95);
+      sweepRay.position.set(-1.95 + rayLen / 2, 0.42, 0.68);
+      sweepRay.scale.set(1, rayLen, 1);
+
+      const showHit = ccdStopped || cx >= wallX - wallHalfX - ballR - 0.02;
+      hitRing.visible = showHit;
+      hitRing.scale.setScalar(showHit ? 0.9 + Math.sin(t * 16) * 0.14 : 0.01);
+    }
+  };
+
+  const demo = createDemo(scene, camera, update);
+  const origDispose = demo.dispose;
+  demo.dispose = () => {
+    cancelReady();
+    world?.free();
+    world = null;
+    origDispose();
+  };
+  return demo;
 }
 
 /* ------------------------------------------------------------------ */

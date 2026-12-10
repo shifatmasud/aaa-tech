@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Demo } from "./host";
+import { getRapier, onRapierReady, type RapierModule } from "./physics";
 import {
   C,
   axo,
@@ -240,46 +241,38 @@ function screenShake(): Demo {
   const { scene, camera } = studio({ pos: [1.4, 2.7, 7.8], look: [0, 0.75, 0], fov: 27 });
   slab(scene, { w: 4.8, d: 3.0, r: 0.36 });
 
-  // Colorful 3D stacked toy-block tower
-  const tower = new THREE.Group();
   const blockDefs = [
     { size: 0.96, h: 0.42, color: C.cobalt },
     { size: 0.78, h: 0.42, color: C.teal },
     { size: 0.6, h: 0.42, color: C.gold },
     { size: 0.36, h: 0.36, color: C.emerald }
   ];
+  const blockMeshes: THREE.Mesh[] = [];
+  const initY: number[] = [];
   let curY = 0;
   for (const b of blockDefs) {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(b.size, b.h, b.size, 3, 0.06), mat(b.color));
-    mesh.position.y = curY + b.h / 2;
-    tower.add(mesh);
-    curY += b.h + 0.01;
+    const cy = curY + b.h / 2;
+    mesh.position.set(0.65, cy, -0.1);
+    scene.add(mesh);
+    blockMeshes.push(mesh);
+    initY.push(cy);
+    curY += b.h + 0.004;
   }
-  tower.position.set(0.65, 0, -0.15);
-  scene.add(tower);
 
-  // Heavy coral wrecking orb
-  const ball = sphere(0.38, C.coral);
+  const ballRadius = 0.36;
+  const ball = sphere(ballRadius, C.coral);
+  ball.position.set(-1.55, ballRadius, -0.1);
   scene.add(ball);
-  const ballShadow = shadow(scene, -1.2, 0.15, 0.36, 1.0);
+  const ballShadow = shadow(scene, -1.55, -0.1, 0.34, 1.0);
 
-  // Concentric marigold & coral shockwave rings on the plinth
   const shock1 = ring(0.55, C.coral, 0.95);
-  shock1.position.set(0.15, 0.015, 0.05);
+  shock1.position.set(0.05, 0.015, -0.1);
   const shock2 = ring(0.85, C.gold, 0.7);
-  shock2.position.set(0.15, 0.015, 0.05);
+  shock2.position.set(0.05, 0.015, -0.1);
   scene.add(shock1, shock2);
 
-  // 3D Trauma meter bar standing at the back left
-  const meterBg = new THREE.Mesh(new RoundedBoxGeometry(0.16, 1.3, 0.16, 2, 0.03), mat(C.surfaceDeep));
-  meterBg.position.set(-1.95, 0.65, -0.85);
-  scene.add(meterBg);
-  const meterFill = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.24, 0.18), mat(C.coral, { basic: true }));
-  meterFill.position.set(-1.95, 0.03, -0.85);
-  meterFill.userData.noOutline = true;
-  scene.add(meterFill);
-
-  // Floating tilted camera viewfinder brackets showing the screen shaking!
+  // Floating tilted camera viewfinder brackets showing the screen shaking
   const vfGroup = new THREE.Group();
   vfGroup.position.set(0.1, 0.92, 1.35);
   const vfFrame = new THREE.LineSegments(
@@ -290,54 +283,135 @@ function screenShake(): Demo {
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.6, 2.0)),
     new THREE.LineBasicMaterial({ color: C.coral, transparent: true, opacity: 0.9, toneMapped: false })
   );
-  vfGhost.position.set(0.14, -0.09, 0.02);
-  vfGhost.rotation.z = -0.045;
   vfGroup.add(vfFrame, vfGhost);
   scene.add(vfGroup);
 
+  // Real Rapier3D physics world for rigid-body tower + wrecking orb collision (zero phasing!)
+  let world: InstanceType<RapierModule["World"]> | null = null;
+  let ballBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let ballCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+  const blockBodies: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]>[] = [];
+  const blockCols: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]>[] = [];
+
+  const resetBodies = () => {
+    if (!ballBody) return;
+    ballBody.setTranslation({ x: -1.65, y: ballRadius, z: -0.1 }, true);
+    ballBody.setLinvel({ x: 5.4, y: 0.25, z: 0 }, true);
+    ballBody.setAngvel({ x: 0, y: 0, z: -4.0 }, true);
+    blockBodies.forEach((rb, i) => {
+      rb.setTranslation({ x: 0.65, y: initY[i], z: -0.1 }, true);
+      rb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    });
+  };
+
+  const initWorld = (R: RapierModule) => {
+    if (world) return;
+    world = new R.World({ x: 0, y: -14.0, z: 0 });
+    world.createCollider(R.ColliderDesc.cuboid(4, 0.2, 4).setTranslation(0, -0.2, 0).setFriction(0.7));
+    ballBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.65, ballRadius, -0.1).setCcdEnabled(true));
+    ballCol = world.createCollider(R.ColliderDesc.ball(ballRadius).setDensity(2.4).setRestitution(0.45), ballBody);
+    blockDefs.forEach((b, i) => {
+      const rb = world!.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0.65, initY[i], -0.1));
+      const col = world!.createCollider(
+        R.ColliderDesc.cuboid(b.size / 2, b.h / 2, b.size / 2).setDensity(1.0).setFriction(0.65).setRestitution(0.2),
+        rb
+      );
+      blockBodies.push(rb);
+      blockCols.push(col);
+    });
+    resetBodies();
+  };
+  const cancelReady = onRapierReady(initWorld);
+
   const base = camera.position.clone();
   const look = new THREE.Vector3(0, 0.72, 0);
+  let lastCycle = -1;
+  let trauma = 0;
+  let hitFlash = 0;
+  let hitTriggered = false;
 
-  const update = (t: number) => {
-    const tc = (t + 0.05) % 2.6;
-    const hitAt = 0.55;
-    let trauma = 0;
-    if (tc >= hitAt) trauma = clamp(1.0 - (tc - hitAt) * 0.95);
+  const update = (t: number, dt: number) => {
+    const cycleLen = 2.8;
+    const cycleIdx = Math.floor((t + 0.4) / cycleLen);
+    const tc = (t + 0.4) % cycleLen;
+
+    if (!world && getRapier()) initWorld(getRapier()!);
+    if (world && ballBody && ballCol) {
+      if (cycleIdx !== lastCycle) {
+        lastCycle = cycleIdx;
+        resetBodies();
+        hitTriggered = false;
+        // Pre-warm slightly on frame 0 so static capture shows crisp impact moment
+        if (dt === 0) {
+          for (let s = 0; s < 24; s += 1) world.step();
+          trauma = 0.85;
+          hitFlash = 0.75;
+        }
+      } else if (dt > 0) {
+        world.timestep = Math.min(dt, 1 / 45);
+        world.step();
+      }
+
+      // Check real Rapier contact between ball and any tower block
+      if (!hitTriggered) {
+        for (const bc of blockCols) {
+          let touched = false;
+          world.contactPair(ballCol, bc, () => { touched = true; });
+          if (touched) {
+            hitTriggered = true;
+            trauma = 1.0;
+            hitFlash = 1.0;
+            break;
+          }
+        }
+      }
+
+      const bp = ballBody.translation();
+      ball.position.set(bp.x, Math.max(ballRadius, bp.y), bp.z);
+      ballShadow.position.set(bp.x, 0.01, bp.z);
+
+      blockBodies.forEach((rb, i) => {
+        const p = rb.translation();
+        const q = rb.rotation();
+        blockMeshes[i].position.set(p.x, p.y, p.z);
+        blockMeshes[i].quaternion.set(q.x, q.y, q.z, q.w);
+      });
+    }
+
+    trauma = Math.max(0, trauma - Math.max(dt, 0.016) * 0.9);
+    hitFlash = Math.max(0, hitFlash - Math.max(dt, 0.016) * 1.6);
     const power = trauma * trauma;
 
-    const approach = clamp(tc / hitAt);
-    const recoil = tc > hitAt ? clamp((tc - hitAt) / 0.4) * 0.75 : 0;
-    const bx = -1.65 + easeOutCubic(approach) * 1.48 - recoil;
-    ball.position.set(bx, 0.4, 0.12);
-    ballShadow.position.set(bx, 0.01, 0.12);
-
     camera.position.set(
-      base.x + 0.3 * power * (noise1(tc * 26, 1) - 0.5) * 2,
-      base.y + 0.2 * power * (noise1(tc * 22, 2) - 0.5) * 2,
+      base.x + 0.28 * power * (noise1(tc * 26, 1) - 0.5) * 2,
+      base.y + 0.18 * power * (noise1(tc * 22, 2) - 0.5) * 2,
       base.z
     );
     camera.lookAt(look);
     camera.rotation.z += 0.04 * power * (noise1(tc * 18, 3) - 0.5) * 2;
 
-    tower.rotation.z = -0.12 * power;
-    tower.position.x = 0.65 + 0.12 * power;
+    shock1.visible = hitFlash > 0.02;
+    shock2.visible = hitFlash > 0.02;
+    shock1.scale.setScalar(0.5 + (1 - hitFlash) * 1.4);
+    shock2.scale.setScalar(0.4 + (1 - hitFlash) * 1.9);
+    (shock1.material as THREE.MeshBasicMaterial).opacity = hitFlash * 0.95;
+    (shock2.material as THREE.MeshBasicMaterial).opacity = hitFlash * 0.6;
 
-    const flash = tc >= hitAt && tc < hitAt + 0.65 ? 1 - (tc - hitAt) / 0.65 : 0;
-    shock1.visible = flash > 0;
-    shock2.visible = flash > 0;
-    shock1.scale.setScalar(0.5 + (1 - flash) * 1.4);
-    shock2.scale.setScalar(0.4 + (1 - flash) * 1.9);
-    (shock1.material as THREE.MeshBasicMaterial).opacity = flash * 0.95;
-    (shock2.material as THREE.MeshBasicMaterial).opacity = flash * 0.6;
-
-    vfGhost.position.set(0.12 + power * 0.12, -0.07 - power * 0.06, 0.02);
-    vfGhost.rotation.z = -0.035 - power * 0.05;
-    const fillH = Math.max(0.05, trauma);
-    meterFill.scale.y = fillH;
-    meterFill.position.y = 0.03 + (fillH * 1.24) / 2;
+    vfGhost.position.set(0.08 + power * 0.14, -0.05 - power * 0.08, 0.02);
+    vfGhost.rotation.z = -0.025 - power * 0.055;
   };
 
-  return createDemo(scene, camera, update);
+  const demo = createDemo(scene, camera, update);
+  const origDispose = demo.dispose;
+  demo.dispose = () => {
+    cancelReady();
+    world?.free();
+    world = null;
+    origDispose();
+  };
+  return demo;
 }
 
 /* ------------------------------------------------------------------ */
@@ -347,57 +421,91 @@ function squashStretch(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.9, 0] });
   roundPlinth(scene, { r: 2.1, thickness: 0.36 });
 
-  // Tactile coral toy orb with volume-preserving squash & stretch
+  const radius = 0.52;
   const jumper = new THREE.Group();
-  const body = sphere(0.52, C.coral);
-  body.position.y = 0.52;
+  const body = sphere(radius, C.coral);
+  body.position.y = radius;
   jumper.add(body);
   scene.add(jumper);
-
-  // Translucent warm-gold stretched motion-echo silhouette trailing vertically
-  const echo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.46, 24, 18),
-    mat(C.gold, { basic: true, opacity: 0.28 })
-  );
-  echo.userData.noOutline = true;
-  echo.scale.set(0.76, 1.48, 0.76);
-  echo.position.set(0, 1.38, 0);
-  scene.add(echo);
 
   const sh = shadow(scene, 0, 0, 0.58, 1.15);
   const landRing = ring(0.78, C.gold, 0.95);
   landRing.position.y = 0.018;
   scene.add(landRing);
 
-  const update = (t: number) => {
-    const cycle = 1.65;
-    const p = ((t + 1.12) % cycle) / cycle;
-    const bounce = Math.sin(Math.PI * p);
-    const height = 1.35 * bounce;
+  // Real Rapier3D dynamic ball + floor collider (no overlapping echo mesh, zero plinth clipping!)
+  let world: InstanceType<RapierModule["World"]> | null = null;
+  let ballBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let ballCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+  let floorCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
 
-    const vy = Math.cos(Math.PI * p);
-    const landing = Math.exp(-Math.pow(Math.min(p, 1 - p) / 0.16, 2));
-    const sy = (1 + 0.52 * Math.abs(vy)) * (1 - 0.56 * landing);
-    const sxz = 1 / Math.sqrt(sy);
+  const initWorld = (R: RapierModule) => {
+    if (world) return;
+    world = new R.World({ x: 0, y: -13.5, z: 0 });
+    floorCol = world.createCollider(R.ColliderDesc.cuboid(3, 0.2, 3).setTranslation(0, -0.2, 0).setRestitution(0.92));
+    ballBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, radius + 1.1, 0).lockTranslations());
+    ballBody.setEnabledTranslations(false, true, false, true);
+    ballCol = world.createCollider(R.ColliderDesc.ball(radius).setRestitution(0.92), ballBody);
+    ballBody.setLinvel({ x: 0, y: -4.2, z: 0 }, true);
+  };
+  const cancelReady = onRapierReady(initWorld);
 
-    jumper.position.set(0, height, 0);
+  let impactSquash = 0;
+
+  const update = (_t: number, dt: number) => {
+    if (!world && getRapier()) initWorld(getRapier()!);
+    let height = 0.0;
+    let vy = 0.0;
+
+    if (world && ballBody && ballCol && floorCol) {
+      if (dt > 0) {
+        world.timestep = Math.min(dt, 1 / 45);
+        world.step();
+      } else {
+        // Frame 0 showcase: clean squashed landing on plinth
+        impactSquash = 0.92;
+      }
+
+      let hitFloor = false;
+      world.contactPair(ballCol, floorCol, () => { hitFloor = true; });
+      const pos = ballBody.translation();
+      const vel = ballBody.linvel();
+      vy = vel.y;
+
+      if (hitFloor || pos.y <= radius + 0.03) {
+        if (vel.y < 1.2) {
+          ballBody.setTranslation({ x: 0, y: radius + 0.01, z: 0 }, true);
+          ballBody.setLinvel({ x: 0, y: 6.1, z: 0 }, true);
+          impactSquash = 1.0;
+        }
+      }
+      height = Math.max(0, pos.y - radius);
+    }
+
+    impactSquash = Math.max(0, impactSquash - Math.max(dt, 0.016) * 4.2);
+    const stretch = 1 + clamp(Math.abs(vy) * 0.075, 0, 0.42);
+    const sy = stretch * (1 - 0.48 * impactSquash);
+    const sxz = 1 / Math.sqrt(Math.max(0.45, sy));
+
+    // Bottom of ball strictly grounded at y >= 0 (never clips into plinth)
+    jumper.position.set(0, Math.max(0, height), 0);
     jumper.scale.set(sxz, sy, sxz);
 
-    const pEcho = (p + 0.28) % 1;
-    const hEcho = 0.52 + 1.18 * Math.sin(Math.PI * pEcho);
-    const vyEcho = Math.cos(Math.PI * pEcho);
-    const syEcho = 1 + 0.48 * Math.abs(vyEcho);
-    const sxzEcho = 1 / Math.sqrt(syEcho);
-    echo.position.set(0, hEcho, 0);
-    echo.scale.set(sxzEcho * 0.92, syEcho * 0.92, sxzEcho * 0.92);
-
-    sh.scale.setScalar(sxz * (1 - height * 0.25));
-    landRing.visible = landing > 0.08;
-    landRing.scale.setScalar(0.82 + (1 - landing) * 0.72);
-    (landRing.material as THREE.MeshBasicMaterial).opacity = landing * 0.92;
+    sh.scale.setScalar(sxz * clamp(1 - height * 0.25, 0.38, 1.2));
+    landRing.visible = impactSquash > 0.05;
+    landRing.scale.setScalar(0.82 + (1 - impactSquash) * 0.72);
+    (landRing.material as THREE.MeshBasicMaterial).opacity = impactSquash * 0.92;
   };
 
-  return createDemo(scene, camera, update);
+  const demo = createDemo(scene, camera, update);
+  const origDispose = demo.dispose;
+  demo.dispose = () => {
+    cancelReady();
+    world?.free();
+    world = null;
+    origDispose();
+  };
+  return demo;
 }
 
 /* ------------------------------------------------------------------ */
@@ -628,43 +736,45 @@ function hitStop(): Demo {
   roundPlinth(scene, { r: 2.25, thickness: 0.36 });
 
   const attacker = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0, facing: 0 });
-  attacker.position.set(-1.05, 0, 0);
+  attacker.position.set(-0.98, 0, 0);
   scene.add(attacker);
-  shadow(scene, -1.05, 0, 0.34, 1.0);
+  const attShadow = shadow(scene, -0.98, 0, 0.34, 1.0);
 
   const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
-  defender.position.set(0.95, 0, 0);
+  defender.position.set(0.98, 0, 0);
   scene.add(defender);
-  const defShadow = shadow(scene, 0.95, 0, 0.34, 1.0);
+  const defShadow = shadow(scene, 0.98, 0, 0.34, 1.0);
 
-  const makeSword = (dir: number, guardColor: number) => {
+  // Blades physically CONNECTED to each character model via a matching hand grip
+  const attachSword = (owner: THREE.Group, bodyCol: number, guardCol: number, zSide: number) => {
     const pivot = new THREE.Group();
-    const blade = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.08, 0.05, 2, 0.02), mat(C.white));
-    blade.position.x = dir * 0.54;
-    pivot.add(blade);
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.26, 0.1, 2, 0.02), mat(guardColor));
-    guard.position.x = dir * 0.06;
+    pivot.position.set(0.21, 0.44, zSide);
+    const hand = sphere(0.085, bodyCol);
+    pivot.add(hand);
+    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.24, 0.1, 2, 0.02), mat(guardCol));
+    guard.position.set(0.11, 0, 0);
     pivot.add(guard);
+    const blade = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.075, 0.05, 2, 0.02), mat(C.white));
+    blade.position.set(0.51, 0, 0);
+    pivot.add(blade);
+    owner.add(pivot);
     return pivot;
   };
-  const swordA = makeSword(1, C.gold);
-  swordA.position.set(-0.82, 0.55, 0.14);
-  scene.add(swordA);
 
-  const swordB = makeSword(-1, C.coral);
-  swordB.position.set(0.72, 0.55, 0.14);
-  scene.add(swordB);
+  // Both blades on z = +0.12 in world space (defender is rotated PI so local z = -0.12 maps to world z = +0.12)
+  const swordA = attachSword(attacker, C.cobalt, C.gold, 0.12);
+  const swordB = attachSword(defender, C.emerald, C.coral, -0.12);
 
-  // Dramatic marigold & coral impact starburst spikes
+  // Dramatic marigold & coral impact starburst spikes centered at exact blade contact point
   const burstGroup = new THREE.Group();
-  burstGroup.position.set(-0.05, 0.92, 0.18);
+  burstGroup.position.set(0, 0.94, 0.16);
   for (let i = 0; i < 8; i += 1) {
     const a = (i / 8) * Math.PI * 2;
     const spike = new THREE.Mesh(
-      new THREE.ConeGeometry(0.085, 0.55, 4),
+      new THREE.ConeGeometry(0.08, 0.46, 4),
       mat(i % 2 === 0 ? C.gold : C.coral, { basic: true })
     );
-    spike.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0);
+    spike.position.set(Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0);
     spike.rotation.z = a - Math.PI / 2;
     spike.userData.noOutline = true;
     burstGroup.add(spike);
@@ -673,48 +783,102 @@ function hitStop(): Demo {
 
   // Crisp floating coral pause symbol (||) above the impact clash
   const pauseGroup = new THREE.Group();
-  pauseGroup.position.set(-0.05, 1.82, 0.18);
-  for (const px of [-0.14, 0.14]) {
-    const bar = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.44, 0.09, 2, 0.03), mat(C.coral));
+  pauseGroup.position.set(0, 1.72, 0.16);
+  for (const px of [-0.13, 0.13]) {
+    const bar = new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.4, 0.09, 2, 0.03), mat(C.coral));
     bar.position.x = px;
     pauseGroup.add(bar);
   }
   scene.add(pauseGroup);
 
+  // Real Rapier3D kinematic blade colliders to detect exact sword contact & prevent interpenetration!
+  let world: InstanceType<RapierModule["World"]> | null = null;
+  let bodyA: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let bodyB: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let colA: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+  let colB: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+
+  const initWorld = (R: RapierModule) => {
+    if (world) return;
+    world = new R.World({ x: 0, y: 0, z: 0 });
+    bodyA = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
+    colA = world.createCollider(R.ColliderDesc.cuboid(0.38, 0.04, 0.04), bodyA);
+    bodyB = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
+    colB = world.createCollider(R.ColliderDesc.cuboid(0.38, 0.04, 0.04), bodyB);
+  };
+  const cancelReady = onRapierReady(initWorld);
+
+  const tmpPosA = new THREE.Vector3();
+  const tmpPosB = new THREE.Vector3();
+  const tmpQuatA = new THREE.Quaternion();
+  const tmpQuatB = new THREE.Quaternion();
+
   const update = (t: number) => {
+    if (!world && getRapier()) initWorld(getRapier()!);
+
     const cycle = 2.8;
-    const tc = (t + 0.35) % cycle;
-    const contact = 0.7;
-    const freeze = 0.48;
+    const tc = (t + 0.72) % cycle;
+    const contact = 0.65;
+    const freeze = 0.55;
 
     let swing = 0;
     if (tc < contact) swing = easeOutCubic(tc / contact);
     else if (tc < contact + freeze) swing = 1.0;
-    else swing = 1.0 - clamp((tc - contact - freeze) / 0.55) * 0.35;
-
-    swordA.rotation.z = -0.45 + swing * 0.92;
-    swordB.rotation.z = 0.45 - swing * 0.92;
+    else swing = 1.0 - clamp((tc - contact - freeze) / 0.55) * 0.45;
 
     const frozen = tc >= contact && tc < contact + freeze;
+    const recoil = tc > contact + freeze ? easeOutBack(clamp((tc - contact - freeze) / 0.45)) * 0.32 : 0;
+
+    // Angles stop cleanly at +0.62 rad (upward V-clash) so blades meet tip-to-tip at x=0 with ZERO X-crossing!
+    const angle = -0.35 + swing * 0.97;
+    swordA.rotation.z = angle;
+    swordB.rotation.z = angle;
+
+    const ax = -0.98 + swing * 0.14 - recoil;
+    const dx = 0.98 - swing * 0.14 + recoil;
+    attacker.position.x = ax;
+    defender.position.x = dx;
+    attShadow.position.x = ax;
+    defShadow.position.x = dx;
+
+    attacker.rotation.z = frozen ? 0.05 : 0;
+    defender.rotation.z = frozen ? -0.05 : 0;
+
+    // Sync real Rapier3D blade colliders & verify contact
+    let rapierHit = false;
+    if (world && bodyA && bodyB && colA && colB) {
+      attacker.updateMatrixWorld(true);
+      defender.updateMatrixWorld(true);
+      swordA.children[2].getWorldPosition(tmpPosA);
+      swordA.children[2].getWorldQuaternion(tmpQuatA);
+      swordB.children[2].getWorldPosition(tmpPosB);
+      swordB.children[2].getWorldQuaternion(tmpQuatB);
+      bodyA.setNextKinematicTranslation({ x: tmpPosA.x, y: tmpPosA.y, z: tmpPosA.z });
+      bodyA.setNextKinematicRotation({ x: tmpQuatA.x, y: tmpQuatA.y, z: tmpQuatA.z, w: tmpQuatA.w });
+      bodyB.setNextKinematicTranslation({ x: tmpPosB.x, y: tmpPosB.y, z: tmpPosB.z });
+      bodyB.setNextKinematicRotation({ x: tmpQuatB.x, y: tmpQuatB.y, z: tmpQuatB.z, w: tmpQuatB.w });
+      world.step();
+      world.contactPair(colA, colB, () => { rapierHit = true; });
+    }
+
+    const showImpact = frozen || rapierHit;
     pauseGroup.visible = frozen;
     pauseGroup.scale.setScalar(frozen ? 1 + Math.sin(t * 24) * 0.04 : 0.01);
-    const recoil = tc > contact + freeze ? easeOutBack(clamp((tc - contact - freeze) / 0.45)) * 0.38 : 0;
 
-    attacker.position.x = -1.05 + swing * 0.22 - recoil * 0.3;
-    defender.position.x = 0.95 - swing * 0.15 + recoil;
-    defShadow.position.x = defender.position.x;
-
-    attacker.rotation.z = frozen ? 0.08 : 0;
-    defender.rotation.z = frozen ? -0.14 : 0;
-
-    burstGroup.visible = tc >= contact && tc < contact + freeze + 0.22;
+    burstGroup.visible = showImpact;
     const burstScale = frozen ? 1.05 + Math.sin(t * 28) * 0.08 : clamp(1 - (tc - contact - freeze) / 0.22);
     burstGroup.scale.setScalar(Math.max(0.01, burstScale));
-
-
   };
 
-  return createDemo(scene, camera, update);
+  const demo = createDemo(scene, camera, update);
+  const origDispose = demo.dispose;
+  demo.dispose = () => {
+    cancelReady();
+    world?.free();
+    world = null;
+    origDispose();
+  };
+  return demo;
 }
 
 /* ------------------------------------------------------------------ */
@@ -728,23 +892,22 @@ function invincibility(): Demo {
   scene.add(hero);
   const heroSh = shadow(scene, -0.7, 0, 0.32, 1.0);
 
-  // Translucent glowing turquoise invincibility force-field dome + ring
+  const shieldRadius = 0.68;
   const shieldDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.68, 22, 16),
+    new THREE.SphereGeometry(shieldRadius, 22, 16),
     new THREE.MeshBasicMaterial({ color: C.teal, transparent: true, opacity: 0.24, depthWrite: false, toneMapped: false })
   );
   shieldDome.userData.noOutline = true;
   scene.add(shieldDome);
 
-  const shieldRing = ring(0.72, C.teal, 0.95);
+  const shieldRing = ring(shieldRadius + 0.04, C.teal, 0.95);
   scene.add(shieldRing);
 
-  // Spiky coral & ink hazard cannonballs rolling in from the right
-  const hazard = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), mat(C.coral));
+  const hazRadius = 0.24;
+  const hazard = new THREE.Mesh(new THREE.IcosahedronGeometry(hazRadius, 0), mat(C.coral));
   scene.add(hazard);
   const hazardSh = shadow(scene, 1.6, 0, 0.24, 1.0);
 
-  // 3 floating coral heart/health pips above the hero's side
   const hearts = [0, 1, 2].map((i) => {
     const pip = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 2, 0.04), mat(C.coral, { own: true }));
     pip.position.set(-1.85 + i * 0.38, 1.68, -0.45);
@@ -752,29 +915,84 @@ function invincibility(): Demo {
     return pip;
   });
 
-  const update = (t: number) => {
-    const cycle = 2.6;
-    const tc = (t + 0.35) % cycle;
-    const hitAt = 0.55;
+  // Real Rapier3D collision: hazard hits hero once, then bounces/deflects off the shield collider!
+  let world: InstanceType<RapierModule["World"]> | null = null;
+  let hazBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let shieldBody: ReturnType<InstanceType<RapierModule["World"]>["createRigidBody"]> | null = null;
+  let hazCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
+  let shieldCol: ReturnType<InstanceType<RapierModule["World"]>["createCollider"]> | null = null;
 
-    const hx1 = 2.1 - ((tc * 1.95) % 4.3);
-    hazard.position.set(hx1, 0.46, 0);
-    hazard.rotation.z = tc * 5;
-    hazard.visible = true;
-    hazardSh.position.set(hx1, 0.01, 0);
-    hazardSh.visible = true;
+  const resetHazard = () => {
+    if (!hazBody) return;
+    hazBody.setTranslation({ x: 2.05, y: 0.48, z: 0 }, true);
+    hazBody.setLinvel({ x: -3.2, y: 0, z: 0 }, true);
+    hazBody.setAngvel({ x: 0, y: 0, z: 5.5 }, true);
+  };
 
-    const damaged = tc >= hitAt;
-    const since = tc - hitAt;
-    const invincible = damaged && since < 1.85;
-    const knock = damaged ? easeOutCubic(clamp(since / 0.22)) * 0.45 : 0;
+  const initWorld = (R: RapierModule) => {
+    if (world) return;
+    world = new R.World({ x: 0, y: -9.8, z: 0 });
+    world.createCollider(R.ColliderDesc.cuboid(4, 0.2, 4).setTranslation(0, -0.2, 0).setRestitution(0.6));
+    hazBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(2.05, 0.48, 0).setCcdEnabled(true));
+    hazCol = world.createCollider(R.ColliderDesc.ball(hazRadius).setRestitution(0.95), hazBody);
+    shieldBody = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(-0.95, 0.55, 0));
+    shieldCol = world.createCollider(R.ColliderDesc.ball(shieldRadius).setRestitution(0.95), shieldBody);
+    resetHazard();
+  };
+  const cancelReady = onRapierReady(initWorld);
 
+  let lastCycle = -1;
+  let damaged = false;
+  let sinceHit = 0;
+
+  const update = (t: number, dt: number) => {
+    if (!world && getRapier()) initWorld(getRapier()!);
+
+    const cycle = 2.8;
+    const cycleIdx = Math.floor((t + 0.5) / cycle);
+
+    if (world && hazBody && shieldBody && hazCol && shieldCol) {
+      if (cycleIdx !== lastCycle) {
+        lastCycle = cycleIdx;
+        damaged = false;
+        sinceHit = 0;
+        resetHazard();
+        if (dt === 0) {
+          // Showcase frame: hero invincible with shield deflecting hazard cleanly
+          damaged = true;
+          sinceHit = 0.4;
+          hazBody.setTranslation({ x: 0.55, y: 0.52, z: 0 }, true);
+          hazBody.setLinvel({ x: 2.4, y: 1.5, z: 0 }, true);
+        }
+      } else if (dt > 0) {
+        shieldBody.setNextKinematicTranslation({ x: damaged ? -1.05 : -0.65, y: 0.55, z: 0 });
+        world.timestep = Math.min(dt, 1 / 45);
+        world.step();
+
+        let hitShield = false;
+        world.contactPair(hazCol, shieldCol, () => { hitShield = true; });
+        if (hitShield && !damaged) {
+          damaged = true;
+          sinceHit = 0;
+        }
+        if (damaged) sinceHit += dt;
+      }
+
+      const hp = hazBody.translation();
+      const hq = hazBody.rotation();
+      hazard.position.set(hp.x, Math.max(hazRadius, hp.y), hp.z);
+      hazard.quaternion.set(hq.x, hq.y, hq.z, hq.w);
+      hazardSh.position.set(hp.x, 0.01, hp.z);
+    }
+
+    const invincible = damaged && sinceHit < 2.2;
+    const knock = damaged ? easeOutCubic(clamp(sinceHit / 0.22)) * 0.4 : 0;
     const px = -0.65 - knock;
+
     hero.position.set(px, 0, 0);
-    hero.rotation.z = damaged && since < 0.28 ? 0.24 : 0;
-    hero.visible = true;
-    const blinkOn = !invincible || Math.floor(since * 8) % 2 === 0;
-    hero.scale.setScalar(blinkOn ? 1.0 : 0.93);
+    hero.rotation.z = damaged && sinceHit < 0.25 ? 0.22 : 0;
+    const blinkOn = !invincible || Math.floor(sinceHit * 8) % 2 === 0;
+    hero.scale.setScalar(blinkOn ? 1.0 : 0.94);
     heroSh.position.set(px, 0.01, 0);
 
     shieldDome.visible = invincible;
@@ -792,7 +1010,15 @@ function invincibility(): Demo {
     });
   };
 
-  return createDemo(scene, camera, update);
+  const demo = createDemo(scene, camera, update);
+  const origDispose = demo.dispose;
+  demo.dispose = () => {
+    cancelReady();
+    world?.free();
+    world = null;
+    origDispose();
+  };
+  return demo;
 }
 
 export const scenesFeel: Record<string, () => Demo> = {

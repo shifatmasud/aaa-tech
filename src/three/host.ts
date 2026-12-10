@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import "./physics";
 
 export type Demo = {
   scene: THREE.Scene;
