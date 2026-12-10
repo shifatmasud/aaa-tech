@@ -14,6 +14,7 @@ import {
   miniTree,
   pawn,
   polyline,
+  restOn,
   ring,
   roundPlinth,
   shadow,
@@ -108,7 +109,7 @@ function raycasting(): Demo {
 
   // Faceted cel-shaded turquoise crystal boulder with white star sparkles
   const crys = crystal(0.56, C.teal);
-  crys.group.position.set(0.76, 0.56, -0.02);
+  crys.group.position.set(0.76, 0.61, -0.02);
   scene.add(crys.group);
   shadow(scene, 0.76, -0.02, 0.58, 0.95);
 
@@ -188,6 +189,10 @@ function raycasting(): Demo {
     turretHead.rotateY(-Math.PI / 2);
 
     const muzzle = origin.clone().addScaledVector(dir, 0.58);
+    // The cast must see this frame's transforms: on frame 1 the crystal's
+    // matrices are not updated yet, so the beam missed and ran 5.5 units long.
+    turretHead.updateMatrixWorld(true);
+    crys.group.updateMatrixWorld(true);
     raycaster.set(muzzle, dir);
     const hits = raycaster.intersectObject(crys.mesh, false);
     end.copy(muzzle).addScaledVector(dir, 5.5);
@@ -689,6 +694,9 @@ function billboarding(): Demo {
     camProp.position.set(cx, 0.02, cz);
     camProp.lookAt(1.25, 1.1, -0.25);
     camProp.rotateY(-Math.PI / 2);
+    // Pitched by lookAt, the body's diagonal dipped 0.064 under the slab:
+    // rest the whole prop exactly on the floor again.
+    restOn(camProp, 0.02);
 
     // Left bar spins edge-on
     left.hero.rotation.y = 0.8 + t * 0.85;
@@ -994,7 +1002,7 @@ function octahedralImpostor(): Demo {
   // Right: 3D studio easel holding the 4x4 octahedral sprite atlas sheet
   const sheetTex = makeImpostorSheet(512, 4);
   const easel = new THREE.Group();
-  easel.position.set(1.52, 1.05, -0.05);
+  easel.position.set(1.52, 1.2, -0.05);
   easel.rotation.y = -0.32;
   scene.add(easel);
 
@@ -1016,9 +1024,10 @@ function octahedralImpostor(): Demo {
   highlight.position.z = 0.065;
   easel.add(highlight);
 
-  // Stand leg under easel
+  // Stand leg under easel: its top meets the board's bottom edge at y = 0.30
+  // and its foot rests exactly on the plinth (was 0.08 buried).
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.3, 8), mat(C.wood));
-  leg.position.set(0, -boardSize / 2 - 0.15, 0);
+  leg.position.set(0, -easel.position.y + 0.15, 0);
   easel.add(leg);
 
   const update = (t: number) => {

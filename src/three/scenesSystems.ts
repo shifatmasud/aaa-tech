@@ -4,10 +4,13 @@ import type { Demo } from "./host";
 import { getRapier, onRapierReady, type RapierModule } from "./physics";
 import {
   C,
+  FLOOR_Y,
   axo,
   clamp,
   createDemo,
+  easeOutCubic,
   flagPost,
+  groundClamp,
   hash,
   lineMat,
   mat,
@@ -18,6 +21,7 @@ import {
   roundPlinth,
   shadow,
   slab,
+  smooth,
   sphere
 } from "./stage";
 
@@ -178,7 +182,8 @@ function stateMachine(): Demo {
       x = 1.15;
       const swing = Math.sin(clamp(p * 2.2) * Math.PI);
       rotZ = -swing * 0.22;
-      sword.rotation.z = -0.6 + swing * 1.3;
+      // Clamped at the floor: the downswing rests on the slab, never through it.
+      sword.rotation.z = Math.max(-0.53, -0.6 + swing * 1.3);
     }
 
     hero.position.set(x, y, z);
@@ -211,10 +216,21 @@ function hitbox(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.65, 0] });
   slab(scene, { w: 5.2, d: 3.0, r: 0.36 });
 
+  // Reach is solved from the real drawn geometry, not guessed:
+  // hand pivot at local x 0.21 + blade centre 0.55 + half blade 0.42.
+  const ATTACKER_X = -1.15;
+  const DEFENDER_X = 1.05;
+  const HURT_HALF = 0.38;
+  const PIVOT_X = 0.21;
+  const PIVOT_Y = 0.45;
+  const REACH = 0.97;
+  const FACE_X = DEFENDER_X - HURT_HALF;
+  const LUNGE = 0.72;
+
   const attacker = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0, facing: 0 });
-  attacker.position.set(-1.15, 0, 0);
+  attacker.position.set(ATTACKER_X, 0, 0);
   scene.add(attacker);
-  shadow(scene, -1.15, 0, 0.32, 1.0);
+  shadow(scene, ATTACKER_X, 0, 0.32, 1.0);
 
   // Sword physically connected to attacker via hand grip (stops cleanly at hurtbox surface!)
   const swordPivot = new THREE.Group();
@@ -228,10 +244,11 @@ function hitbox(): Demo {
   swordPivot.add(blade);
   attacker.add(swordPivot);
 
+  swordPivot.userData.role = "hitbox-sword";
   const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
-  defender.position.set(1.05, 0, 0);
+  defender.position.set(DEFENDER_X, 0, 0);
   scene.add(defender);
-  shadow(scene, 1.05, 0, 0.32, 1.0);
+  shadow(scene, DEFENDER_X, 0, 0.32, 1.0);
 
   // Crisp cobalt hurtbox cage around defender
   const hurtFill = new THREE.Mesh(
@@ -272,12 +289,23 @@ function hitbox(): Demo {
     const p = swing ? clamp((tc - 0.25) / 0.85) : 0;
     const duck = tc > 1.75 && tc < 2.65;
 
-    const lunge = Math.sin(p * Math.PI);
-    attacker.position.x = -1.15 + lunge * 0.26;
-    swordPivot.rotation.z = -0.55 + lunge * 0.88;
+    // Lunge with a hold at full extension so the clash reads for ~0.35 s.
+    const lLaw = p < 0.3 ? smooth(p / 0.3) : p < 0.75 ? 1 : 1 - smooth((p - 0.75) / 0.25);
+    const ax = ATTACKER_X + LUNGE * lLaw;
+    attacker.position.x = ax;
+
+    // The swing stops exactly on the hurtbox near face: the angle is clamped at
+    // the solved contact angle, so the blade can never pass through the volume.
+    const desired = -0.3 + easeOutCubic(p) * 0.68;
+    const faceAngle = Math.acos(clamp((FACE_X - ax - PIVOT_X) / REACH, -1, 1));
+    const angle = Math.max(desired, faceAngle);
+    swordPivot.rotation.z = angle;
+
+    const tipX = ax + PIVOT_X + Math.cos(angle) * REACH;
+    const tipY = PIVOT_Y + Math.sin(angle) * REACH;
 
     defender.scale.y = duck ? 0.62 : 1.0;
-    hurtFill.position.set(1.05, duck ? 0.37 : 0.6, 0);
+    hurtFill.position.set(DEFENDER_X, duck ? 0.37 : 0.6, 0);
     hurtFill.scale.y = duck ? 0.62 : 1.0;
     hurtEdges.position.copy(hurtFill.position);
     hurtEdges.scale.copy(hurtFill.scale);
@@ -288,11 +316,12 @@ function hitbox(): Demo {
     hitFill.position.set(0.32, 0.72, 0);
     hitEdges.position.copy(hitFill.position);
 
-    const connect = active && !duck;
-    overlapSpark.visible = connect;
-    overlapSpark.position.set(0.75, 0.78, 0.22);
-    overlapSpark.scale.setScalar(0.9 + Math.sin(t * 24) * 0.2);
-    defender.rotation.z = connect ? -0.16 : 0;
+    // Contact is measured on the two volumes: the spark sits on the real tip.
+    const touching = active && !duck && faceAngle > 0.05 && angle <= faceAngle + 0.002;
+    overlapSpark.visible = active && !duck;
+    overlapSpark.position.set(tipX, tipY, 0.12);
+    overlapSpark.scale.setScalar(touching ? 0.9 + Math.sin(t * 24) * 0.2 : 0.55);
+    defender.rotation.z = active && !duck ? -0.16 : 0;
   };
 
   return createDemo(scene, camera, update);
@@ -483,6 +512,8 @@ function particleSystem(): Demo {
   });
 
   const origin = new THREE.Vector3(-0.98, 0.62, 0);
+  const GRAVITY = 3.8;
+  const RESTITUTION = 0.55;
 
   const update = (t: number) => {
     sparks.forEach((spark, i) => {
@@ -490,13 +521,31 @@ function particleSystem(): Demo {
       const life = (t * 0.6 + phase) % 1;
       const angle = 0.22 + hash(i * 9.1) * 0.92;
       const speed = 2.0 + hash(i * 5.3) * 1.65;
+      const scale = Math.max(0.16, 1.2 - life * 0.95);
+      const radius = 0.058 * scale;
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+      const vz = (hash(i * 1.7) - 0.5) * 0.85;
+
+      // Closed-form ground collision: solve the exact time the falling spark of
+      // this radius reaches the slab top, then let it bounce instead of blinking
+      // out. Its own radius keeps the sphere from ever being cut by the plinth.
+      const drop = origin.y - radius;
+      const impactLife = (vy + Math.sqrt(vy * vy + 4 * GRAVITY * drop)) / (2 * GRAVITY);
+      const fall = Math.min(life, impactLife);
+      const after = Math.max(0, life - impactLife);
+      const vyImpact = vy - 2 * GRAVITY * impactLife;
+      const bounceY = radius + -vyImpact * RESTITUTION * after - GRAVITY * after * after;
+
       spark.position.set(
-        origin.x + Math.cos(angle) * speed * life,
-        origin.y + Math.sin(angle) * speed * life - 3.8 * life * life,
-        (hash(i * 1.7) - 0.5) * 0.85 * life
+        origin.x + vx * (fall + after * 0.82),
+        life <= impactLife ? origin.y + vy * life - GRAVITY * life * life : bounceY,
+        origin.z + vz * (fall + after * 0.82)
       );
-      spark.visible = spark.position.y > 0.04;
-      spark.scale.setScalar(Math.max(0.15, 1.2 - life * 0.95));
+      // Hard floor contract: the sphere's surface can never cross the slab top.
+      groundClamp(spark, FLOOR_Y, radius);
+      spark.visible = true;
+      spark.scale.setScalar(scale);
     });
 
     puffs.forEach((puff, i) => {
@@ -710,13 +759,17 @@ function tunneling(): Demo {
   // Thin cobalt barrier wall slicing across both lanes
   const wallX = 0.35;
   const wallHalfX = 0.07;
-  const wall = new THREE.Mesh(new RoundedBoxGeometry(wallHalfX * 2, 1.15, 2.45, 2, 0.03), mat(C.cobalt));
-  wall.position.set(wallX, 0.575, 0);
+  const wallHeight = 1.15;
+  const wallDepth = 2.45;
+  const wall = new THREE.Mesh(new RoundedBoxGeometry(wallHalfX * 2, wallHeight, wallDepth, 2, 0.03), mat(C.cobalt));
+  wall.position.set(wallX, wallHeight / 2, 0);
   scene.add(wall);
 
   const ballR = 0.18;
   // Top lane: discrete bullet (ccdEnabled = false) tunneling past thin wall
   const fastBall = sphere(ballR, C.coral);
+  // Rest pose before Rapier resolves, so nothing ever flashes at (0,0,0).
+  fastBall.position.set(-1.95, 0.42, -0.68);
   scene.add(fastBall);
   const ghostBefore = sphere(0.14, C.accentSoft);
   ghostBefore.position.set(-0.32, 0.42, -0.68);
@@ -736,10 +789,13 @@ function tunneling(): Demo {
 
   // Bottom lane: REAL Rapier3D swept-CCD emerald bullet (ccdEnabled = true) stopping cleanly at wall face
   const ccdBall = sphere(ballR, C.emerald);
+  ccdBall.position.set(-1.95, 0.42, 0.68);
   scene.add(ccdBall);
 
   const sweepRay = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 8), mat(C.gold, { basic: true }));
   sweepRay.rotation.z = Math.PI / 2;
+  sweepRay.position.set(-1.95, 0.42, 0.68);
+  sweepRay.scale.set(1, 0.05, 1);
   sweepRay.userData.noOutline = true;
   scene.add(sweepRay);
 
@@ -767,7 +823,11 @@ function tunneling(): Demo {
   const initWorld = (R: RapierModule) => {
     if (world) return;
     world = new R.World({ x: 0, y: 0, z: 0 });
-    wallCol = world.createCollider(R.ColliderDesc.cuboid(wallHalfX, 0.6, 1.25).setTranslation(wallX, 0.58, 0).setRestitution(0.0));
+    wallCol = world.createCollider(
+      R.ColliderDesc.cuboid(wallHalfX, wallHeight / 2, wallDepth / 2)
+        .setTranslation(wallX, wallHeight / 2, 0)
+        .setRestitution(0.0)
+    );
     // Top lane: NO CCD (demonstrates discrete position step skipping past thin wall)
     fastBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.95, 0.42, -0.68).setCcdEnabled(false));
     world.createCollider(R.ColliderDesc.ball(ballR).setSensor(true), fastBody);

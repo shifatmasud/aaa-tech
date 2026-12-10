@@ -42,13 +42,19 @@ function localWorldSpace(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.5, 3.4, 7.6], look: [0, 0.72, 0] });
   roundPlinth(scene, { r: 2.25 });
 
-  // Fixed World Origin compass pedestal at center with classic RGB toy axes
+  // Fixed World Origin compass pedestal at center with classic RGB toy axes.
+  // The horizontal axes sit on the hub's top face (y = 0.10) instead of at y = 0,
+  // so their cone heads are not half-buried in the plinth.
   const originHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 16), mat(C.cobalt));
   originHub.position.y = 0.05;
   scene.add(originHub);
-  scene.add(arrow(new THREE.Vector3(1, 0, 0), 1.65, C.coral, 0.028));
-  scene.add(arrow(new THREE.Vector3(0, 1, 0), 1.55, C.emerald, 0.028));
-  scene.add(arrow(new THREE.Vector3(0, 0, 1), 1.65, C.cobalt, 0.028));
+  const worldX = arrow(new THREE.Vector3(1, 0, 0), 1.65, C.coral, 0.028);
+  worldX.position.y = 0.1;
+  const worldY = arrow(new THREE.Vector3(0, 1, 0), 1.55, C.emerald, 0.028);
+  worldY.position.y = 0.1;
+  const worldZ = arrow(new THREE.Vector3(0, 0, 1), 1.65, C.cobalt, 0.028);
+  worldZ.position.y = 0.1;
+  scene.add(worldX, worldY, worldZ);
 
   // Moving coral toy car carrying its own rotating local coordinate axes!
   const localObj = new THREE.Group();

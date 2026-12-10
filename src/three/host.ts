@@ -23,6 +23,52 @@ type Entry = {
 const MAX_DPR = 2;
 const STAGE_BG = 0xd4e4ee;
 
+/**
+ * Applies a canvas size to a demo camera without ever stretching the picture:
+ * perspective cameras only need their aspect, orthographic cameras keep the
+ * design window stored by `axo()` and expand the wider axis (revealing more
+ * scene) instead of squeezing the composition into a different aspect.
+ */
+export function fitCameraToCanvas(camera: THREE.Camera, width: number, height: number) {
+  if (width < 1 || height < 1) return;
+  const aspect = width / height;
+  if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+    const perspective = camera as THREE.PerspectiveCamera;
+    if (Math.abs(perspective.aspect - aspect) > 0.0005) {
+      perspective.aspect = aspect;
+      perspective.updateProjectionMatrix();
+    }
+    return;
+  }
+  if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+    const ortho = camera as THREE.OrthographicCamera;
+    const frame = ortho.userData.frame as { halfW: number; halfH: number } | undefined;
+    if (!frame || !frame.halfW || !frame.halfH) return;
+    const design = frame.halfW / frame.halfH;
+    let halfW: number;
+    let halfH: number;
+    if (aspect >= design) {
+      halfH = frame.halfH;
+      halfW = halfH * aspect;
+    } else {
+      halfW = frame.halfW;
+      halfH = halfW / aspect;
+    }
+    if (
+      Math.abs(ortho.left + halfW) > 0.0005 ||
+      Math.abs(ortho.right - halfW) > 0.0005 ||
+      Math.abs(ortho.top - halfH) > 0.0005 ||
+      Math.abs(ortho.bottom + halfH) > 0.0005
+    ) {
+      ortho.left = -halfW;
+      ortho.right = halfW;
+      ortho.top = halfH;
+      ortho.bottom = -halfH;
+      ortho.updateProjectionMatrix();
+    }
+  }
+}
+
 export class SoloStage {
   private renderer: THREE.WebGLRenderer;
   private demo: Demo;
@@ -66,11 +112,7 @@ export class SoloStage {
     const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
-    const camera = this.demo.camera as THREE.PerspectiveCamera;
-    if (camera.isPerspectiveCamera) {
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    }
+    fitCameraToCanvas(this.demo.camera, width, height);
   }
 
   private draw(dt: number) {
@@ -238,14 +280,7 @@ class GridHost {
       entry.t += dt;
       entry.demo.update(entry.t, dt);
 
-      const camera = entry.demo.camera as THREE.PerspectiveCamera;
-      if (camera.isPerspectiveCamera) {
-        const aspect = w / h;
-        if (Math.abs(camera.aspect - aspect) > 0.001) {
-          camera.aspect = aspect;
-          camera.updateProjectionMatrix();
-        }
-      }
+      fitCameraToCanvas(entry.demo.camera, w, h);
 
       // Render into the top-left corner of the shared offscreen buffer.
       renderer.setScissorTest(false);

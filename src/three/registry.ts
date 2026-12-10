@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { C, createDemo, mat, studio } from "./stage";
+import { C, createDemo, mat, setSceneLabel, studio } from "./stage";
 import type { DemoFactory } from "./host";
 import { scenes3d } from "./scenes3d";
 import { scenesFeel } from "./scenesFeel";
@@ -27,7 +27,11 @@ const fallback: DemoFactory = () => {
 };
 
 export function sceneFor(id: string): DemoFactory {
-  return registry[id] ?? fallback;
+  const factory = registry[id] ?? fallback;
+  return () => {
+    setSceneLabel(id);
+    return factory();
+  };
 }
 
 export const sceneIds = Object.keys(registry);

@@ -13,6 +13,7 @@ import {
   miniCamera,
   miniTree,
   pawn,
+  pushOutXZ,
   ring,
   roundPlinth,
   shadow,
@@ -585,6 +586,11 @@ function chunkStreaming(): Demo {
     bx: number;
     bz: number;
   }[] = [];
+  // Real prop footprints the hero must steer around (chunk-streaming had no
+  // collision at all: the pawn walked straight through its own trees).
+  const obstacles: Array<{ x: number; z: number; r: number }> = [];
+  // Pawn body radius at scale 0.78 (capsule 0.19 × 0.78).
+  const HERO_RADIUS = 0.15;
 
   for (let x = 0; x < cols; x += 1) {
     for (let z = 0; z < rows; z += 1) {
@@ -599,15 +605,18 @@ function chunkStreaming(): Demo {
       g.add(tile);
 
       let prop: THREE.Object3D | null = null;
+      let propRadius = 0;
       const r = hash(x * 13.7 + z * 29.1);
       if (r > 0.48) {
         prop = miniTree(0.56, 3, 8, C.emerald);
         prop.position.set((r - 0.7) * 0.2, 0.22, 0);
         g.add(prop);
+        propRadius = 0.2;
       } else if (r < 0.25) {
         prop = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.24, 0.24, 2, 0.03), mat(C.coral));
         prop.position.set(0, 0.34, 0);
         g.add(prop);
+        propRadius = 0.14;
       }
       scene.add(g);
 
@@ -616,11 +625,17 @@ function chunkStreaming(): Demo {
       scene.add(wire);
 
       chunks.push({ group: g, tileMat, prop, wire, bx, bz });
+      if (prop) {
+        obstacles.push({ x: bx + prop.position.x, z: bz, r: propRadius });
+        prop.userData.obstacleRadius = propRadius;
+      }
     }
   }
 
   // Cute coral explorer pawn + glowing marigold streaming radius ring
   const hero = pawn({ accent: true, scale: 0.78 });
+  hero.userData.role = "chunk-hero";
+  hero.userData.radius = HERO_RADIUS;
   scene.add(hero);
 
   const loadRing = ring(1.32, C.gold, 0.95);
@@ -628,16 +643,20 @@ function chunkStreaming(): Demo {
   scene.add(loadRing);
 
   const update = (t: number) => {
-    const px = Math.sin(t * 0.55) * 1.15;
-    const pz = Math.cos(t * 0.42) * 0.55;
+    // Hero follows its ellipse, then is pushed out of any tree/crate it would
+    // otherwise walk through (continuous slide, no interpenetration).
+    const pos = { x: Math.sin(t * 0.55) * 1.15, z: Math.cos(t * 0.42) * 0.55 };
+    pushOutXZ(pos, HERO_RADIUS, obstacles);
+    const px = pos.x;
+    const pz = pos.z;
     hero.position.set(px, 0.24, pz);
     loadRing.position.set(px, 0.25, pz);
 
     for (const ch of chunks) {
       const dist = Math.hypot(ch.bx - px, ch.bz - pz);
       const loaded = dist < 1.35;
-      const targetY = loaded ? 0.02 : -0.22;
-      ch.group.position.y = targetY;
+      // Never drops below the slab top, even while hidden.
+      ch.group.position.y = 0.02;
       ch.group.visible = loaded;
       ch.wire.visible = !loaded;
       ch.tileMat.color.setHex(dist < 0.75 ? C.mint : C.emerald);
@@ -918,7 +937,8 @@ function xzDistanceThinning(): Demo {
   );
   sweep.userData.noOutline = true;
   sweep.rotation.x = -Math.PI / 2;
-  sweep.position.set(0, 0.03, originZ);
+  // Clears the slab at its widest scale (tube 0.028 × 2.55 ≈ 0.071).
+  sweep.position.set(0, 0.08, originZ);
   scene.add(sweep);
 
   const update = (t: number) => {

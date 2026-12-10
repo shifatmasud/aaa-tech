@@ -75,3 +75,17 @@ lines.push(
 
 writeFileSync(resolve(publicDir, "llms.txt"), lines.join("\n"));
 console.log(`generated data.json (${withUrl.length} entries) and llms.txt`);
+
+// Keep the human-facing copy honest: the card count comes from concepts.json, so
+// a stale number in index.html / README.md fails the build instead of shipping.
+const count = withUrl.length;
+const staleCopy = [];
+for (const file of ["index.html", "README.md"]) {
+  const text = readFileSync(resolve(root, file), "utf8");
+  const numbers = [...text.matchAll(/\b(\d{2,3})\s+(?:game\s+dev|game\s+development|concepts)/g)].map((m) => Number(m[1]));
+  for (const n of numbers) if (n !== count) staleCopy.push(`${file} says ${n}`);
+}
+if (staleCopy.length) {
+  console.error(`error: card count is ${count} but ${staleCopy.join(", ")}. Update the copy.`);
+  process.exit(1);
+}

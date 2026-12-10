@@ -213,8 +213,19 @@ export function studio(opts: {
   return { scene, camera };
 }
 
+/** The card's design aspect (16:10). Every scene is framed for this. */
+export const CARD_ASPECT = 1.6;
+
+/** Every solid prop rests at or above this world height (the slab's top face). */
+export const FLOOR_Y = 0;
+
+/** The design ortho window stored on the camera so resizes preserve it. */
+export type CameraFrame = { halfW: number; halfH: number; w: number; h: number; aspect: number };
+
 /**
  * Axonometric (orthographic) studio camera aimed at a point.
+ * The design window is stored on `camera.userData.frame` so both resize hosts
+ * preserve the aspect instead of stretching the frustum.
  */
 export function axo(opts: {
   w?: number;
@@ -231,6 +242,7 @@ export function axo(opts: {
   const camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, opts.near ?? 0.1, opts.far ?? 200);
   camera.position.set(...(opts.pos ?? [0, 4.2, 9]));
   camera.lookAt(new THREE.Vector3(...(opts.look ?? [0, 0.7, 0])));
+  camera.userData.frame = { halfW: w / 2, halfH: h / 2, w, h, aspect: w / h } satisfies CameraFrame;
   lightStage(scene);
   return { scene, camera };
 }
@@ -267,6 +279,7 @@ export function shadow(scene: THREE.Object3D, x = 0, z = 0, radius = 1, opacity 
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.005, z);
   mesh.renderOrder = -1;
+  mesh.userData.isShadow = true;
   scene.add(mesh);
   return mesh;
 }
@@ -289,6 +302,8 @@ export function slab(
   const geometry = new RoundedBoxGeometry(w, thickness, d, 3, Math.max(0.03, radius));
   const mesh = new THREE.Mesh(geometry, mat(baseColor));
   mesh.position.y = y - thickness / 2;
+  mesh.userData.isBase = true;
+  mesh.userData.slab = { kind: "slab" as const, w, d, thickness, topY: y };
   scene.add(mesh);
 
   if (opts.shadow !== false) {
@@ -316,12 +331,230 @@ export function roundPlinth(
     mat(baseColor)
   );
   mesh.position.y = y - thickness / 2;
+  mesh.userData.isBase = true;
+  mesh.userData.slab = { kind: "plinth" as const, r, thickness, topY: y };
   scene.add(mesh);
 
   // Graphic flat blue-slate cast shadow offset down-right
   const sh = shadow(scene, 0.28, 0.34, r * 1.03, 1.05, true);
   sh.position.y = y - thickness - 0.008;
   return mesh;
+}
+
+/* ------------------------------------------------------------------ */
+/* Framing, floor contract and the lightweight toy-collision helpers    */
+/* ------------------------------------------------------------------ */
+
+let sceneLabel = "";
+/** Labels the next card built, so dev warnings name the card. */
+export function setSceneLabel(id: string) {
+  sceneLabel = id;
+}
+
+/**
+ * Fits the card frame to what the scene actually draws, so nothing is cut at
+ * a frame edge. Measures the projected NDC bounds of every visible solid
+ * (base shadow included) across the animation, then pulls `camera.zoom` back
+ * until the largest extent sits at `margin` (0.92 = a 4 % safety gutter).
+ * One traverse per sample, bounding boxes only: cheap and called once per card.
+ */
+export function fitFrame(
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  update?: (t: number, dt: number) => void,
+  margin = 0.92
+) {
+  const ortho = camera as THREE.OrthographicCamera;
+  const persp = camera as THREE.PerspectiveCamera;
+  if (persp.isPerspectiveCamera) {
+    persp.aspect = CARD_ASPECT;
+    persp.zoom = 1;
+  } else if (ortho.isOrthographicCamera) {
+    ortho.zoom = 1;
+  } else {
+    return;
+  }
+  (persp.isPerspectiveCamera ? persp : ortho).updateProjectionMatrix();
+
+  const meshes: THREE.Mesh[] = [];
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    if (!mesh.geometry?.attributes?.position) return;
+    meshes.push(mesh);
+  });
+  if (!meshes.length) return;
+
+  const corner = new THREE.Vector3();
+  const projected = new THREE.Vector3();
+  let extent = 0;
+  const camera2 = camera;
+
+  const measure = () => {
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    for (const mesh of meshes) {
+      let chainVisible = true;
+      let node: THREE.Object3D | null = mesh;
+      while (node) {
+        if (!node.visible) {
+          chainVisible = false;
+          break;
+        }
+        node = node.parent;
+      }
+      if (!chainVisible) continue;
+      const position = mesh.geometry!.getAttribute("position") as THREE.BufferAttribute | undefined;
+      if (!position) continue;
+      // Real vertices, not bbox corners: a rotated cylinder's box corner is far
+      // outside the drawn circle, which would shrink every card needlessly.
+      const stride = Math.max(1, Math.floor(position.count / 700));
+      for (let i = 0; i < position.count; i += stride) {
+        corner.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        projected.copy(corner).project(camera2);
+        const ax = Math.abs(projected.x);
+        const ay = Math.abs(projected.y);
+        if (ax > extent) extent = ax;
+        if (ay > extent) extent = ay;
+      }
+    }
+  };
+
+  const SAMPLES = 9;
+  for (let i = 0; i < SAMPLES; i += 1) {
+    const t = (i / (SAMPLES - 1)) * 6;
+    if (update) {
+      try {
+        update(t, 0);
+      } catch {
+        /* scenes whose animation needs a physics world that is not ready yet */
+      }
+    }
+    measure();
+  }
+  if (update) {
+    try {
+      update(0, 0);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (!Number.isFinite(extent) || extent <= 0.0001) return;
+  const zoom = clamp(margin / extent, 0.5, 1);
+  if (persp.isPerspectiveCamera) persp.zoom = zoom;
+  else ortho.zoom = zoom;
+  (persp.isPerspectiveCamera ? persp : ortho).updateProjectionMatrix();
+  camera.userData.fit = { extent, zoom };
+}
+
+/**
+ * The floor contract: no visible solid may sit below the slab's top face.
+ * Returns every offending mesh (world-space lowest vertex) so both the dev
+ * guard and the audit can report the exact card.
+ */
+export type SlabViolation = { mesh: string; y: number };
+
+export function checkSlab(scene: THREE.Scene, limit = -0.005): SlabViolation[] {
+  const out: SlabViolation[] = [];
+  const box = new THREE.Box3();
+  let index = 0;
+  scene.updateMatrixWorld(true);
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    index += 1;
+    if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    if (mesh.userData.isBase || mesh.userData.isShadow) return;
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    if (!material || Array.isArray(material)) {
+      if (!Array.isArray(material)) return;
+    }
+    if (Array.isArray(material) ? material.some((m) => m.type === "ShaderMaterial") : material?.type === "ShaderMaterial") return;
+    // Glows, light shafts, sparks and other translucent effects are drawn
+    // through the base on purpose; the floor contract is about solid props.
+    const transparent = Array.isArray(material) ? material[0]?.transparent : material?.transparent;
+    const opacity = Array.isArray(material) ? material[0]?.opacity ?? 1 : material?.opacity ?? 1;
+    if (transparent && opacity < 0.95) return;
+    const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+    if (!geo?.attributes?.position) return;
+    if (geo.type === "CircleGeometry" || geo.type === "RingGeometry" || geo.type === "PlaneGeometry") return;
+    let chainVisible = true;
+    let node: THREE.Object3D | null = mesh;
+    while (node) {
+      if (!node.visible) {
+        chainVisible = false;
+        break;
+      }
+      node = node.parent;
+    }
+    if (!chainVisible) return;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingBox) return;
+    box.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+    if (box.min.y < limit) {
+      out.push({ mesh: `${geo.type}#${index}`, y: Math.round(box.min.y * 1000) / 1000 });
+    }
+  });
+  return out;
+}
+
+/**
+ * Lightweight toy collision for transform-driven cards (no physics engine):
+ * keeps an object's origin at or above the floor, given its radius.
+ */
+export function groundClamp(obj: THREE.Object3D, minY = FLOOR_Y, radius = 0) {
+  const floor = minY + radius;
+  if (obj.position.y < floor) obj.position.y = floor;
+  return obj;
+}
+
+/**
+ * Circle-vs-circle XZ push-out: moves `pos` out of every obstacle it overlaps,
+ * a few relaxation passes so corners resolve. Mutates and returns `pos`.
+ */
+export function pushOutXZ(
+  pos: { x: number; z: number },
+  radius: number,
+  obstacles: Array<{ x: number; z: number; r: number }>,
+  passes = 3
+) {
+  for (let pass = 0; pass < passes; pass += 1) {
+    let moved = false;
+    for (const obstacle of obstacles) {
+      const dx = pos.x - obstacle.x;
+      const dz = pos.z - obstacle.z;
+      const min = radius + obstacle.r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      const d = Math.sqrt(d2) || 0.0001;
+      const push = (min - d) / d;
+      pos.x += dx * push;
+      pos.z += dz * push;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return pos;
+}
+
+/** Translates an object so its lowest drawn vertex rests exactly on `y`. */
+export function restOn(obj: THREE.Object3D, y = FLOOR_Y) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  obj.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const material = mesh.material as THREE.Material | undefined;
+    if (material && material.type === "ShaderMaterial") return; // ink hull, not the form
+    const geo = mesh.geometry as THREE.BufferGeometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingBox) return;
+    part.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+    box.union(part);
+  });
+  if (Number.isFinite(box.min.y) && box.min.y !== 0) obj.position.y += y - box.min.y;
+  return obj;
 }
 
 /** Crisp 4-point graphic cel-shaded star sparkle for crystals & laser impact */
@@ -389,7 +622,7 @@ export function pawn(opts: {
     new THREE.CapsuleGeometry(0.19 * s, 0.32 * s, 6, 16),
     mat(bodyColor)
   );
-  torso.position.y = 0.34 * s;
+  torso.position.y = 0.352 * s;
   group.add(torso);
 
   // Clean spherical head with minimal ink eyes
@@ -707,6 +940,18 @@ export function createDemo(
   update: (t: number, dt: number) => void
 ): Demo {
   addInkOutlines(scene);
+  // Fit the 16:10 card frame to what the scene actually draws (all 55 cards).
+  fitFrame(scene, camera, update);
+  // Dev-only floor contract guard: a loud list instead of a bug report later.
+  if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+    const violations = checkSlab(scene);
+    if (violations.length) {
+      console.warn(
+        `[slab] ${sceneLabel || "card"}: ${violations.length} mesh(es) below y=0 — ` +
+          violations.map((v) => `${v.mesh} y=${v.y}`).join(", ")
+      );
+    }
+  }
   return {
     scene,
     camera,

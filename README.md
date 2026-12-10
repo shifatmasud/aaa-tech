@@ -1,6 +1,6 @@
 # AAA Tech
 
-A visual reference of 54 game development and 3D rendering techniques. Every card is a continuously looping, procedurally generated Three.js scene inside a 16:10 slot — no images, no video — with a one-line definition and a copyable AI prompt.
+A visual reference of 55 game development and 3D rendering techniques. Every card is a continuously looping, procedurally generated Three.js scene inside a 16:10 slot — no images, no video — with a one-line definition and a copyable AI prompt.
 
 - Live: https://aaa-tech.vercel.app
 - Data: https://aaa-tech.vercel.app/data.json
@@ -18,7 +18,7 @@ Scenes are pure functions of time (`update(t, dt)`) in `src/three/scenes*.ts`, r
 
 ## Static output
 
-- `scripts/gen-static.mjs` writes `public/data.json` (all 54 concepts with `url`) and `public/llms.txt`.
+- `scripts/gen-static.mjs` writes `public/data.json` (all 55 concepts with `url`) and `public/llms.txt`.
 - `scripts/prerender.mjs` renders the React tree to HTML and injects it into `dist/index.html`, so every concept exists as an `<article data-card-id="…">` before JavaScript runs. The client hydrates it.
 
 ## URL parameters

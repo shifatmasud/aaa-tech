@@ -18,6 +18,7 @@ import {
   polyline,
   ring,
   roundPlinth,
+  restOn,
   shadow,
   slab,
   smooth,
@@ -239,7 +240,8 @@ function easing(): Demo {
 /* ------------------------------------------------------------------ */
 function screenShake(): Demo {
   const { scene, camera } = studio({ pos: [1.4, 2.7, 7.8], look: [0, 0.75, 0], fov: 27 });
-  slab(scene, { w: 4.8, d: 3.0, r: 0.36 });
+  const slabMesh = slab(scene, { w: 4.8, d: 3.0, r: 0.36 });
+  const baseDims = slabMesh.userData.slab as { w: number; d: number; thickness: number; topY: number };
 
   const blockDefs = [
     { size: 0.96, h: 0.42, color: C.cobalt },
@@ -309,7 +311,13 @@ function screenShake(): Demo {
   const initWorld = (R: RapierModule) => {
     if (world) return;
     world = new R.World({ x: 0, y: -14.0, z: 0 });
-    world.createCollider(R.ColliderDesc.cuboid(4, 0.2, 4).setTranslation(0, -0.2, 0).setFriction(0.7));
+    // Ground collider derived from the drawn slab (top face at y = 0), never an
+    // oversized invisible floor the ball can roll on past the visible edge.
+    world.createCollider(
+      R.ColliderDesc.cuboid(baseDims.w / 2, baseDims.thickness / 2 + 0.2, baseDims.d / 2)
+        .setTranslation(0, baseDims.topY - baseDims.thickness / 2 - 0.2, 0)
+        .setFriction(0.7)
+    );
     ballBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.65, ballRadius, -0.1).setCcdEnabled(true));
     ballCol = world.createCollider(R.ColliderDesc.ball(ballRadius).setDensity(2.4).setRestitution(0.45), ballBody);
     blockDefs.forEach((b, i) => {
@@ -419,7 +427,8 @@ function screenShake(): Demo {
 /* ------------------------------------------------------------------ */
 function squashStretch(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.0, 7.6], look: [0, 0.9, 0] });
-  roundPlinth(scene, { r: 2.1, thickness: 0.36 });
+  const plinthMesh = roundPlinth(scene, { r: 2.1, thickness: 0.36 });
+  const baseDims = plinthMesh.userData.slab as { r: number; thickness: number; topY: number };
 
   const radius = 0.52;
   const jumper = new THREE.Group();
@@ -442,7 +451,12 @@ function squashStretch(): Demo {
   const initWorld = (R: RapierModule) => {
     if (world) return;
     world = new R.World({ x: 0, y: -13.5, z: 0 });
-    floorCol = world.createCollider(R.ColliderDesc.cuboid(3, 0.2, 3).setTranslation(0, -0.2, 0).setRestitution(0.92));
+    // Floor collider matches the drawn round plinth exactly (top face at y = 0).
+    floorCol = world.createCollider(
+      R.ColliderDesc.cylinder(baseDims.thickness / 2 + 0.2, baseDims.r)
+        .setTranslation(0, baseDims.topY - baseDims.thickness / 2 - 0.2, 0)
+        .setRestitution(0.92)
+    );
     ballBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, radius + 1.1, 0).lockTranslations());
     ballBody.setEnabledTranslations(false, true, false, true);
     ballCol = world.createCollider(R.ColliderDesc.ball(radius).setRestitution(0.92), ballBody);
@@ -713,6 +727,8 @@ function acceleration(): Demo {
     const vel = (xNext - x) / 0.04;
     smoothCar.position.set(x, 0.0, 0.35);
     smoothCar.rotation.z = clamp(-vel * 0.04, -0.18, 0.18);
+    // A tilted car still rests on its wheels: reset so no wheel digs into the slab.
+    restOn(smoothCar);
     shCar.position.set(x, 0.055, 0.35);
 
     skidPips.forEach((pip, i) => {
@@ -735,15 +751,22 @@ function hitStop(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.1, 3.0, 7.6], look: [0, 0.78, 0] });
   roundPlinth(scene, { r: 2.25, thickness: 0.36 });
 
+  // Blade geometry: reach from the hand pivot to the tip (0.51 + 0.76 / 2).
+  const BLADE_REACH = 0.89;
+  const PIVOT_X = 0.21;
+  // Duel distance chosen so that at full swing (pawns advanced by LUNGE) the two
+  // blade tips meet exactly on x = 0 — tip-to-tip contact, never crossed.
+  const LUNGE = 0.14;
+  const DUEL_X = PIVOT_X + Math.cos(0.62) * BLADE_REACH + LUNGE;
   const attacker = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0, facing: 0 });
-  attacker.position.set(-0.98, 0, 0);
+  attacker.position.set(-DUEL_X, 0, 0);
   scene.add(attacker);
-  const attShadow = shadow(scene, -0.98, 0, 0.34, 1.0);
+  const attShadow = shadow(scene, -DUEL_X, 0, 0.34, 1.0);
 
   const defender = pawn({ bodyColor: C.emerald, accent: false, scale: 1.0, facing: Math.PI });
-  defender.position.set(0.98, 0, 0);
+  defender.position.set(DUEL_X, 0, 0);
   scene.add(defender);
-  const defShadow = shadow(scene, 0.98, 0, 0.34, 1.0);
+  const defShadow = shadow(scene, DUEL_X, 0, 0.34, 1.0);
 
   // Blades physically CONNECTED to each character model via a matching hand grip
   const attachSword = (owner: THREE.Group, bodyCol: number, guardCol: number, zSide: number) => {
@@ -767,7 +790,7 @@ function hitStop(): Demo {
 
   // Dramatic marigold & coral impact starburst spikes centered at exact blade contact point
   const burstGroup = new THREE.Group();
-  burstGroup.position.set(0, 0.94, 0.16);
+  burstGroup.position.set(0, 0.96, 0.16);
   for (let i = 0; i < 8; i += 1) {
     const a = (i / 8) * Math.PI * 2;
     const spike = new THREE.Mesh(
@@ -802,9 +825,9 @@ function hitStop(): Demo {
     if (world) return;
     world = new R.World({ x: 0, y: 0, z: 0 });
     bodyA = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
-    colA = world.createCollider(R.ColliderDesc.cuboid(0.38, 0.04, 0.04), bodyA);
+    colA = world.createCollider(R.ColliderDesc.cuboid(0.395, 0.0375, 0.025), bodyA);
     bodyB = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
-    colB = world.createCollider(R.ColliderDesc.cuboid(0.38, 0.04, 0.04), bodyB);
+    colB = world.createCollider(R.ColliderDesc.cuboid(0.395, 0.0375, 0.025), bodyB);
   };
   const cancelReady = onRapierReady(initWorld);
 
@@ -829,13 +852,16 @@ function hitStop(): Demo {
     const frozen = tc >= contact && tc < contact + freeze;
     const recoil = tc > contact + freeze ? easeOutBack(clamp((tc - contact - freeze) / 0.45)) * 0.32 : 0;
 
-    // Angles stop cleanly at +0.62 rad (upward V-clash) so blades meet tip-to-tip at x=0 with ZERO X-crossing!
-    const angle = -0.35 + swing * 0.97;
+    // Angles stop exactly where the drawn blades meet tip-to-tip on x = 0:
+    // the clamp is the collision solve, so the two volumes never interpenetrate.
+    const ax = -DUEL_X + swing * LUNGE - recoil;
+    const dx = DUEL_X - swing * LUNGE + recoil;
+    const desiredAngle = -0.35 + swing * 0.97;
+    const clashAngle = Math.acos(clamp((dx - PIVOT_X) / BLADE_REACH, -1, 1));
+    const angle = Math.max(desiredAngle, clashAngle);
+    const bladesTouching = angle <= clashAngle + 0.0015 && swing > 0.45;
     swordA.rotation.z = angle;
     swordB.rotation.z = angle;
-
-    const ax = -0.98 + swing * 0.14 - recoil;
-    const dx = 0.98 - swing * 0.14 + recoil;
     attacker.position.x = ax;
     defender.position.x = dx;
     attShadow.position.x = ax;
@@ -843,6 +869,12 @@ function hitStop(): Demo {
 
     attacker.rotation.z = frozen ? 0.05 : 0;
     defender.rotation.z = frozen ? -0.05 : 0;
+    attacker.position.y = 0;
+    defender.position.y = 0;
+    if (frozen) {
+      restOn(attacker);
+      restOn(defender);
+    }
 
     // Sync real Rapier3D blade colliders & verify contact
     let rapierHit = false;
@@ -861,7 +893,7 @@ function hitStop(): Demo {
       world.contactPair(colA, colB, () => { rapierHit = true; });
     }
 
-    const showImpact = frozen || rapierHit;
+    const showImpact = frozen || rapierHit || (bladesTouching && tc >= contact - 0.06);
     pauseGroup.visible = frozen;
     pauseGroup.scale.setScalar(frozen ? 1 + Math.sin(t * 24) * 0.04 : 0.01);
 
@@ -886,7 +918,8 @@ function hitStop(): Demo {
 /* ------------------------------------------------------------------ */
 function invincibility(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4, pos: [1.3, 3.1, 7.6], look: [0, 0.75, 0] });
-  slab(scene, { w: 5.2, d: 3.0, r: 0.36 });
+  const slabMesh = slab(scene, { w: 5.2, d: 3.0, r: 0.36 });
+  const baseDims = slabMesh.userData.slab as { w: number; d: number; thickness: number; topY: number };
 
   const hero = pawn({ bodyColor: C.cobalt, accent: false, scale: 1.0 });
   scene.add(hero);
@@ -905,8 +938,11 @@ function invincibility(): Demo {
 
   const hazRadius = 0.24;
   const hazard = new THREE.Mesh(new THREE.IcosahedronGeometry(hazRadius, 0), mat(C.coral));
+  // Rest pose from the very first frame: never at the world origin while the
+  // Rapier WASM chunk is still parsing on a cold load.
+  hazard.position.set(2.05, 0.48, 0);
   scene.add(hazard);
-  const hazardSh = shadow(scene, 1.6, 0, 0.24, 1.0);
+  const hazardSh = shadow(scene, 2.05, 0, 0.24, 1.0);
 
   const hearts = [0, 1, 2].map((i) => {
     const pip = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 2, 0.04), mat(C.coral, { own: true }));
@@ -932,7 +968,12 @@ function invincibility(): Demo {
   const initWorld = (R: RapierModule) => {
     if (world) return;
     world = new R.World({ x: 0, y: -9.8, z: 0 });
-    world.createCollider(R.ColliderDesc.cuboid(4, 0.2, 4).setTranslation(0, -0.2, 0).setRestitution(0.6));
+    // Ground volume derived from the slab that is actually drawn.
+    world.createCollider(
+      R.ColliderDesc.cuboid(baseDims.w / 2, baseDims.thickness / 2, baseDims.d / 2)
+        .setTranslation(0, baseDims.topY - baseDims.thickness / 2, 0)
+        .setRestitution(0.6)
+    );
     hazBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(2.05, 0.48, 0).setCcdEnabled(true));
     hazCol = world.createCollider(R.ColliderDesc.ball(hazRadius).setRestitution(0.95), hazBody);
     shieldBody = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(-0.95, 0.55, 0));
@@ -980,7 +1021,9 @@ function invincibility(): Demo {
 
       const hp = hazBody.translation();
       const hq = hazBody.rotation();
-      hazard.position.set(hp.x, Math.max(hazRadius, hp.y), hp.z);
+      // The rigid body is the truth: the drawn ball follows the collider exactly
+      // (no render-side y clamp, so the mesh can never separate from its volume).
+      hazard.position.set(hp.x, hp.y, hp.z);
       hazard.quaternion.set(hq.x, hq.y, hq.z, hq.w);
       hazardSh.position.set(hp.x, 0.01, hp.z);
     }
