@@ -20,7 +20,7 @@ type Entry = {
 };
 
 const MAX_DPR = 2;
-const STAGE_BG = 0xf4f4f6;
+const STAGE_BG = 0xd4e4ee;
 
 export class SoloStage {
   private renderer: THREE.WebGLRenderer;

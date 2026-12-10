@@ -10,7 +10,6 @@ import {
   mat,
   miniCamera,
   miniCar,
-  polyline,
   roundPlinth,
   shadow,
   slab,
@@ -43,31 +42,23 @@ function localWorldSpace(): Demo {
   const { scene, camera } = axo({ w: 6.4, h: 4.0, pos: [1.5, 3.4, 7.6], look: [0, 0.72, 0] });
   roundPlinth(scene, { r: 2.25 });
 
-  // Fixed World Origin compass pedestal at center
-  const originHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 16), mat(C.ink));
+  // Fixed World Origin compass pedestal at center with classic RGB toy axes
+  const originHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 16), mat(C.cobalt));
   originHub.position.y = 0.05;
   scene.add(originHub);
-  scene.add(arrow(new THREE.Vector3(1, 0, 0), 1.65, C.ink, 0.026));
-  scene.add(arrow(new THREE.Vector3(0, 1, 0), 1.55, C.secondary, 0.026));
-  scene.add(arrow(new THREE.Vector3(0, 0, 1), 1.65, C.accent, 0.026));
+  scene.add(arrow(new THREE.Vector3(1, 0, 0), 1.65, C.coral, 0.028));
+  scene.add(arrow(new THREE.Vector3(0, 1, 0), 1.55, C.emerald, 0.028));
+  scene.add(arrow(new THREE.Vector3(0, 0, 1), 1.65, C.cobalt, 0.028));
 
-  // Circular road track on plinth
-  const trackPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 48; i += 1) {
-    const a = (i / 48) * Math.PI * 2;
-    trackPts.push(new THREE.Vector3(Math.cos(a) * 1.42, 0.015, Math.sin(a) * 1.12));
-  }
-  scene.add(polyline(trackPts, C.secondary, 0.5));
-
-  // Moving toy car carrying its own rotating local coordinate axes!
+  // Moving coral toy car carrying its own rotating local coordinate axes!
   const localObj = new THREE.Group();
-  const car = miniCar(C.accent, 1.08);
+  const car = miniCar(C.coral, 1.08);
   localObj.add(car);
   const localAxes = new THREE.Group();
   localAxes.position.y = 0.36;
-  localAxes.add(arrow(new THREE.Vector3(1, 0, 0), 0.78, C.accent, 0.02));
-  localAxes.add(arrow(new THREE.Vector3(0, 1, 0), 0.72, C.secondary, 0.02));
-  localAxes.add(arrow(new THREE.Vector3(0, 0, 1), 0.78, C.ink, 0.02));
+  localAxes.add(arrow(new THREE.Vector3(1, 0, 0), 0.78, C.coral, 0.022));
+  localAxes.add(arrow(new THREE.Vector3(0, 1, 0), 0.72, C.emerald, 0.022));
+  localAxes.add(arrow(new THREE.Vector3(0, 0, 1), 0.78, C.cobalt, 0.022));
   localObj.add(localAxes);
   scene.add(localObj);
 
@@ -94,14 +85,11 @@ function viewClipSpace(): Demo {
   const { scene, camera } = axo({ w: 6.6, h: 4.1, pos: [1.4, 3.1, 8.0], look: [0.05, 0.85, 0] });
   slab(scene, { w: 5.5, d: 3.1, r: 0.42 });
 
-  // Left: miniature camera projecting a 3D frustum pyramid around a toy gem
-  const apex = new THREE.Vector3(-2.15, 0.88, 0.08);
-  const cam = miniCamera(0.85);
-  cam.position.set(-2.22, 0.7, 0.08);
+  // Left: marigold retro camera projecting a 3D frustum pyramid around a turquoise gem
+  const apex = new THREE.Vector3(-2.15, 0.72, 0.08);
+  const cam = miniCamera(0.84);
+  cam.position.set(-2.22, 0.58, 0.08);
   scene.add(cam);
-  const camStand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, 0.7, 10), mat(C.stone));
-  camStand.position.set(-2.22, 0.35, 0.08);
-  scene.add(camStand);
 
   const nearX = -1.55;
   const farX = -0.35;
@@ -127,37 +115,34 @@ function viewClipSpace(): Demo {
     const j = (i + 1) % 4;
     frustumVerts.push(nPts[i], nPts[j], fPts[i], fPts[j], nPts[i], fPts[i]);
   }
-  const frustum = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(frustumVerts), lineMat(C.accent, 0.92));
+  const frustum = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(frustumVerts), lineMat(C.coral, 0.95));
   scene.add(frustum);
 
-  const worldGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), mat(C.accent));
+  const worldGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), mat(C.teal));
   scene.add(worldGem);
 
-  // Center transformation arrow
-  const xformArrow = arrow(new THREE.Vector3(1, 0, 0), 0.72, C.ink, 0.024);
-  xformArrow.position.set(-0.1, 0.88, 0.08);
+  // Center marigold transformation arrow
+  const xformArrow = arrow(new THREE.Vector3(1, 0, 0), 0.72, C.gold, 0.028);
+  xformArrow.position.set(-0.1, 0.72, 0.08);
   scene.add(xformArrow);
 
-  // Right: Grounded NDC unit cube [-1, 1]^3 sitting on a stone plinth block
-  const ndcCenter = new THREE.Vector3(1.52, 0.92, 0.08);
-  const ndcPad = new THREE.Mesh(new RoundedBoxGeometry(1.56, 0.14, 1.56, 2, 0.04), mat(C.stone));
-  ndcPad.position.set(ndcCenter.x, 0.07, ndcCenter.z);
-  scene.add(ndcPad);
+  // Right: Pure NDC unit cube [-1, 1]^3 sitting directly on the plinth
+  const ndcCenter = new THREE.Vector3(1.52, 0.72, 0.08);
 
   const ndcSize = 1.32;
   const ndcGlass = new THREE.Mesh(
     new THREE.BoxGeometry(ndcSize, ndcSize, ndcSize),
-    mat(C.white, { basic: true, opacity: 0.25 })
+    mat(C.tealLight, { basic: true, opacity: 0.24 })
   );
   ndcGlass.position.copy(ndcCenter);
   ndcGlass.userData.noOutline = true;
   scene.add(ndcGlass);
 
-  const ndcWire = wireBox(ndcSize, ndcSize, ndcSize, OUTLINE_INK, 0.85);
+  const ndcWire = wireBox(ndcSize, ndcSize, ndcSize, OUTLINE_INK, 0.88);
   ndcWire.position.copy(ndcCenter);
   scene.add(ndcWire);
 
-  const ndcGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), mat(C.accent));
+  const ndcGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), mat(C.teal));
   scene.add(ndcGem);
 
   const update = (t: number) => {
@@ -189,13 +174,8 @@ function screenSpace(): Demo {
   const { scene, camera } = axo({ w: 6.6, h: 4.1, pos: [0.8, 3.0, 8.2], look: [0, 0.92, 0] });
   slab(scene, { w: 5.5, d: 3.1, r: 0.42 });
 
-  // Left: rotating 3D studio cube on a small turntable (well inside frame!)
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.16, 24), mat(C.stone));
-  table.position.set(-1.45, 0.08, 0.1);
-  scene.add(table);
-
   const cubeGroup = new THREE.Group();
-  const cube = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.86, 0.86, 2, 0.06), mat(C.white));
+  const cube = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.86, 0.86, 2, 0.06), mat(C.coral));
   cubeGroup.add(cube);
   cubeGroup.position.set(-1.45, 0.98, 0.1);
   scene.add(cubeGroup);
@@ -203,21 +183,14 @@ function screenSpace(): Demo {
 
   // Right: 3D Studio Monitor displaying the rasterized pixel viewport
   const monitor = new THREE.Group();
-  monitor.position.set(1.18, 1.08, -0.05);
+  monitor.position.set(1.18, 0.96, -0.05);
   monitor.rotation.y = -0.22;
   scene.add(monitor);
 
   const planeW = 2.55;
   const planeH = 1.65;
-  const bezel = new THREE.Mesh(new RoundedBoxGeometry(planeW + 0.24, planeH + 0.24, 0.16, 3, 0.06), mat(C.ink));
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(planeW + 0.24, planeH + 0.24, 0.16, 3, 0.06), mat(C.cobalt));
   monitor.add(bezel);
-
-  const standNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.36, 10), mat(C.stone));
-  standNeck.position.set(0, -planeH / 2 - 0.18, -0.02);
-  monitor.add(standNeck);
-  const standFoot = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.08, 0.55, 2, 0.03), mat(C.stone));
-  standFoot.position.set(0, -planeH / 2 - 0.36, 0);
-  monitor.add(standFoot);
 
   const screenBack = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), mat(C.white, { basic: true }));
   screenBack.position.z = 0.085;
@@ -237,14 +210,14 @@ function screenSpace(): Demo {
   pixels.position.z = 0.092;
   monitor.add(pixels);
 
-  // Projection arrow from 3D object to 2D pixel monitor
-  const projArrow = arrow(new THREE.Vector3(1, 0, 0), 0.72, C.accent, 0.024);
+  // Marigold projection arrow from 3D object to 2D pixel monitor
+  const projArrow = arrow(new THREE.Vector3(1, 0, 0), 0.72, C.gold, 0.026);
   projArrow.position.set(-0.75, 1.0, 0.1);
   scene.add(projArrow);
 
   const dummy = new THREE.Object3D();
-  const base = new THREE.Color(C.surface);
-  const accent = new THREE.Color(C.accent);
+  const base = new THREE.Color(C.cream);
+  const accent = new THREE.Color(C.coral);
 
   const update = (t: number) => {
     cube.rotation.set(0.45 + t * 0.45, 0.65 + t * 0.65, t * 0.18);
@@ -323,29 +296,29 @@ function tangentSpace(): Demo {
 
   const R = 1.05;
   const r = 0.36;
-  const torus = new THREE.Mesh(new THREE.TorusGeometry(R, r, 24, 56), mat(C.white));
+  const torus = new THREE.Mesh(new THREE.TorusGeometry(R, r, 24, 56), mat(C.teal));
   torus.rotation.x = -Math.PI / 2;
   torus.position.y = 0.52;
   scene.add(torus);
   shadow(scene, 0, 0, 1.38, 0.85);
 
   const triad = new THREE.Group();
-  const tArrow = arrow(new THREE.Vector3(0, 1, 0), 1.15, C.ink, 0.025);
-  const bArrow = arrow(new THREE.Vector3(0, 1, 0), 1.15, C.secondary, 0.025);
-  const nArrow = arrow(new THREE.Vector3(0, 1, 0), 1.25, C.accent, 0.028);
-  const hub = sphere(0.08, C.accent);
+  const tArrow = arrow(new THREE.Vector3(0, 1, 0), 1.15, C.coral, 0.026);
+  const bArrow = arrow(new THREE.Vector3(0, 1, 0), 1.15, C.emerald, 0.026);
+  const nArrow = arrow(new THREE.Vector3(0, 1, 0), 1.25, C.cobalt, 0.028);
+  const hub = sphere(0.085, C.gold);
   triad.add(tArrow, bArrow, nArrow, hub);
   scene.add(triad);
 
   const patch = new THREE.Mesh(
     new THREE.PlaneGeometry(0.86, 0.86),
-    mat(C.accent, { basic: true, opacity: 0.22, side: THREE.DoubleSide })
+    mat(C.gold, { basic: true, opacity: 0.28, side: THREE.DoubleSide })
   );
   patch.userData.noOutline = true;
   scene.add(patch);
   const patchEdge = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.86, 0.86)),
-    lineMat(C.accent, 0.92)
+    lineMat(C.coral, 0.95)
   );
   scene.add(patchEdge);
 

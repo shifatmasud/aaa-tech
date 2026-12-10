@@ -185,6 +185,14 @@
     "prompt": "Do a bokeh depth-of-field pass: linearize the depth buffer, compute the circle of confusion from abs(depth - focus) * aperture / depth, clamp it to maxblur, blur the colour with a disc kernel weighted by CoC, and composite the sharp buffer over it where CoC is small so the focal plane stays crisp."
   },
   {
+    "id": "three-point-lighting",
+    "title": "Three-point lighting",
+    "subtitle": "key, fill, and rim sculpt the subject",
+    "category": "3D & rendering",
+    "definition": "Shapes a subject with three directional roles: a strong warm key light, a softer cool fill light opposite it, and a crisp rim backlight separating the silhouette.",
+    "prompt": "Light the subject with a classic three-point rig: place a warm key light about 45 degrees off-axis and slightly above to define form and shadows, add a softer cool fill light on the opposite side at 30-40% key intensity to lift shadow detail without flattening contrast, and put a bright rim light behind the subject aimed toward the camera to carve a crisp silhouette edge off the background."
+  },
+  {
     "id": "delta-time",
     "title": "Delta time",
     "subtitle": "move per second, not per frame",
